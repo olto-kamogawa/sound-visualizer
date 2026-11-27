@@ -6,6 +6,8 @@ OBS Studio 用の非公式プラグインです。
 An audio visualizer plugin for OBS Studio that reacts to the music (or microphone) in your stream.
 This is an unofficial plugin for OBS Studio.
 
+**[ブラウザで試す（デモ）](https://olto-kamogawa.github.io/sound-visualizer/)** ・ **[ダウンロード（Releases）](https://github.com/olto-kamogawa/sound-visualizer/releases/latest)**
+
 ## 特長
 
 - **曲の展開に反応**：Aメロ・盛り上がり・サビ・間奏を自動で判定し、サビで大きく・明るく動きます
@@ -22,7 +24,7 @@ This is an unofficial plugin for OBS Studio.
 ## インストール
 
 1. OBS Studio を終了します
-2. 配布しているZIPを展開し、中の `sound-visualizer` フォルダを `C:\ProgramData\obs-studio\plugins` に入れます
+2. [Releases](https://github.com/olto-kamogawa/sound-visualizer/releases/latest) からZIPをダウンロードして展開し、中の `sound-visualizer` フォルダを `C:\ProgramData\obs-studio\plugins` に入れます
 3. OBS Studio を起動し、ソースの「＋」から「Sound Visualizer」を追加します
 
 詳しい使い方は、ZIPに同梱しているマニュアルをご覧ください。
