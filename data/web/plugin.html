@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Audio Visualizer</title>
+<style>
+	html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+	canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="engine.js"></script>
+<script src="realaudio.js"></script>
+<script>
+	'use strict';
+	/*
+	 * プラグイン（OBS）の中で表示されるページ。
+	 * プラグインから一方通行で届く2種類のイベントだけを受け取る:
+	 *   avAudio    … 音の解析結果（毎フレーム）
+	 *   avSettings … 設定（データのみ）
+	 * このページからOBSを操作することはない（ページの権限は「OBSへのアクセスなし」）。
+	 */
+	const opts = AV.normalize(Object.assign({}, AV.DEFAULTS));
+	const audio = new AV.RealAudio();
+	const renderer = new AV.Renderer(document.getElementById('c'), audio, opts);
+	let ready = false; // 最初の設定が届くまでは何も描かない（既定の見た目が一瞬映るのを防ぐ）
+
+	// PC上の画像のパス → 内部ブラウザで読めるアドレス
+	function imageUrl(path) {
+		if (!path) return '';
+		const p = String(path).replace(/[\\/]+/g, '/');
+		return 'http://absolute/' + p.split('/').map((s) => encodeURIComponent(s).replace(/%3A/gi, ':')).join('/');
+	}
+
+	window.addEventListener('avSettings', (e) => {
+		const s = e.detail;
+		if (!s || typeof s !== 'object') return;
+		for (const k of Object.keys(AV.DEFAULTS)) {
+			if (!(k in s)) continue;
+			const def = AV.DEFAULTS[k];
+			let v = s[k];
+			if (typeof def === 'number') v = Number(v);
+			else if (typeof def === 'boolean') v = !!v;
+			else v = String(v);
+			if (typeof def === 'number' && !isFinite(v)) continue;
+			opts[k] = k === 'image' ? imageUrl(v) : v;
+		}
+		AV.normalize(opts);
+		const g = Number(s.gain);
+		audio.gain = isFinite(g) ? Math.max(0.1, Math.min(5, g)) : 1;
+		ready = true;
+	});
+
+	window.addEventListener('avAudio', (e) => audio.push(e.detail));
+
+	let last = performance.now();
+	function loop(now) {
+		const dt = Math.min(0.05, (now - last) / 1000);
+		last = now;
+		requestAnimationFrame(loop); // 先に次のフレームを予約（途中でエラーが出ても止まらないように）
+		audio.update(dt, opts.smooth);
+		if (ready) {
+			try { renderer.frame(dt); } catch (e) { console.error(e); }
+		}
+	}
+	requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,59 +1,53 @@
-# OBS Plugin Template
+# Sound Visualizer
 
-## Introduction
+配信中に流しているBGMやマイクの音に合わせて動く、OBS Studio 用のオーディオビジュアライザーです。
+OBS Studio 用の非公式プラグインです。
 
-The plugin template is meant to be used as a starting point for OBS Studio plugin development. It includes:
+An audio visualizer plugin for OBS Studio that reacts to the music (or microphone) in your stream.
+This is an unofficial plugin for OBS Studio.
 
-* Boilerplate plugin source code
-* A CMake project file
-* GitHub Actions workflows and repository actions
+## 特長
 
-## Supported Build Environments
+- **曲の展開に反応**：Aメロ・盛り上がり・サビ・間奏を自動で判定し、サビで大きく・明るく動きます
+- **スタイル × 形**：ネオン／ポップ／クールの3スタイルと、バー／オービット／ドットメーター／フレーム／ウェーブの5つの形
+- **立ち絵・アイコンと一体化**：オービットの中央に好きな画像を入れられます
+- **使いやすい設定画面**：本物の音で動くプレビューを見ながら、OBSの中の設定画面で調整できます
+- **目にやさしく**：キックやサビの入りで光る・弾む動きを止める「点滅をおさえる」設定つき
 
-| Platform  | Tool   |
-|-----------|--------|
-| Windows   | Visual Studio 17 2022 |
-| macOS     | XCode 16.0 |
-| Windows, macOS  | CMake 3.30.5 |
-| Ubuntu 24.04 | CMake 3.28.3 |
-| Ubuntu 24.04 | `ninja-build` |
-| Ubuntu 24.04 | `pkg-config`
-| Ubuntu 24.04 | `build-essential` |
+## 動作環境
 
-## Quick Start
+- Windows 10 / 11（64bit）
+- OBS Studio 31 以降
 
-An absolute bare-bones [Quick Start Guide](https://github.com/obsproject/obs-plugintemplate/wiki/Quick-Start-Guide) is available in the wiki.
+## インストール
 
-## Documentation
+1. OBS Studio を終了します
+2. 配布しているZIPを展開し、中の `sound-visualizer` フォルダを `C:\ProgramData\obs-studio\plugins` に入れます
+3. OBS Studio を起動し、ソースの「＋」から「Sound Visualizer」を追加します
 
-All documentation can be found in the [Plugin Template Wiki](https://github.com/obsproject/obs-plugintemplate/wiki).
+詳しい使い方は、ZIPに同梱しているマニュアルをご覧ください。
 
-Suggested reading to get up and running:
+## 安全面について
 
-* [Getting started](https://github.com/obsproject/obs-plugintemplate/wiki/Getting-Started)
-* [Build system requirements](https://github.com/obsproject/obs-plugintemplate/wiki/Build-System-Requirements)
-* [Build system options](https://github.com/obsproject/obs-plugintemplate/wiki/CMake-Build-System-Options)
+- 描画には、OBS内蔵のブラウザ部品を使っています。表示するのはプラグインに同梱したページだけで、外部のサイトは開きません
+- 内部のページの権限は「OBSへのアクセスなし」に固定しています
+- 設定画面からプラグインに送れるのは、決まった設定項目だけです（値の種類と範囲をプラグイン側で検査します）
+- obs-websocket は使いません
 
-## GitHub Actions & CI
+## ソースからビルドする
 
-Default GitHub Actions workflows are available for the following repository actions:
+[OBS Plugin Template](https://github.com/obsproject/obs-plugintemplate) をもとにしています。Visual Studio と CMake を用意して、次を実行します。
 
-* `push`: Run for commits or tags pushed to `master` or `main` branches.
-* `pr-pull`: Run when a Pull Request has been pushed or synchronized.
-* `dispatch`: Run when triggered by the workflow dispatch in GitHub's user interface.
-* `build-project`: Builds the actual project and is triggered by other workflows.
-* `check-format`: Checks CMake and plugin source code formatting and is triggered by other workflows.
+```
+cmake --preset windows-x64
+cmake --build --preset windows-x64
+cmake --install build_x64 --config RelWithDebInfo --prefix "C:\ProgramData\obs-studio\plugins"
+```
 
-The workflows make use of GitHub repository actions (contained in `.github/actions`) and build scripts (contained in `.github/scripts`) which are not needed for local development, but might need to be adjusted if additional/different steps are required to build the plugin.
+## ライセンス
 
-### Retrieving build artifacts
+- プラグイン本体：GNU General Public License v2 以降（[LICENSE](LICENSE)）
+- `src/browser-panel.hpp`：[obs-browser](https://github.com/obsproject/obs-browser)（GPLv2）のファイルを同梱しています
+- フォント：[Zen Kaku Gothic New](https://github.com/googlefonts/zen-kakugothic)（SIL Open Font License 1.1。`data/web/fonts/OFL.txt`）
 
-Successful builds on GitHub Actions will produce build artifacts that can be downloaded for testing. These artifacts are commonly simple archives and will not contain package installers or installation programs.
-
-### Building a Release
-
-To create a release, an appropriately named tag needs to be pushed to the `main`/`master` branch using semantic versioning (e.g., `12.3.4`, `23.4.5-beta2`). A draft release will be created on the associated repository with generated installer packages or installation programs attached as release artifacts.
-
-## Signing and Notarizing on macOS
-
-Basic concepts of codesigning and notarization on macOS are explained in the correspodning [Wiki article](https://github.com/obsproject/obs-plugintemplate/wiki/Codesigning-On-macOS) which has a specific section for the [GitHub Actions setup](https://github.com/obsproject/obs-plugintemplate/wiki/Codesigning-On-macOS#setting-up-code-signing-for-github-actions).
+© 2026 OLTO KAMOGAWA
