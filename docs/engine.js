@@ -1456,7 +1456,7 @@
 				if (!st.calm) st.calm = Float32Array.from(vals);
 				const a = 1 - Math.exp(-dt / 0.8);
 				for (let i = 0; i < N; i++) st.calm[i] += (vals[i] - st.calm[i]) * a;
-				st.hyS += (hy - st.hyS) * (1 - Math.exp(-dt / 1.5));
+				st.hyS += (hy - st.hyS) * (1 - Math.exp(-dt / (hy > st.hyS ? 0.35 : 1.5))); // 盛り上がるときは速く、静まるときはゆっくり
 				src = st.calm;
 				hyv = st.hyS;
 			}

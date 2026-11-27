@@ -47,9 +47,11 @@
 			this.sectionChanged = false;
 			this.buildProgress = 0;
 			this.energy = 0.4;
-			this.short = null; // 直近1秒くらいの音量
-			this.midTerm = null; // 直近5秒くらいの音量
-			this.ref = null; // 最近の「一番盛り上がったときの音量」
+			this.fast = null; // 直近の音量（上がるときは速く追う）
+			this.slow = null; // 直近6秒くらいの音量
+			this.hi = null; // 最近いちばん盛り上がったときの音量
+			this.lo = null; // 最近いちばん静かだったときの音量
+			this.heard = 0; // 音が鳴っていた合計の秒数
 			this.cand = null;
 			this.candT = 0;
 			this.secT = 0;
@@ -131,7 +133,7 @@
 			hist.push(k);
 			if (hist.length > 3) hist.shift();
 			const sinceKick = this.t - this.lastKickT;
-			const loudEnough = this.ref === null || k > this.ref - 30;
+			const loudEnough = this.hi === null || k > this.hi - 30;
 			const strength = k - this.kickAvg; // どれだけ急に大きくなったか（dB）
 			let hit = !silent && loudEnough && strength > 2.5 && k - prevMin > 3 && sinceKick > 0.2;
 
@@ -171,27 +173,39 @@
 				this.kick = 1;
 			}
 
-			// --- 曲の展開：音量の「今」と「最近の最大」を比べる ---
+			// --- 曲の展開：その曲の「静かなとき〜盛り上がったとき」の幅の中で、今どのあたりかを見る ---
+			// 曲によって音量の差は 2〜3dB しかないこともあるので、決まったdBではなく、その曲の幅に合わせて判定する
 			const L = silent ? SILENT_DB : d.l;
-			if (this.short === null) {
-				this.short = this.midTerm = L;
-				// 最初は「この先もっと盛り上がる部分がある」と仮定する（一般的な曲のサビの音量くらい）
-				this.ref = Math.max(L + 5, -16);
+			if (this.fast === null) {
+				this.fast = this.slow = this.hi = this.lo = L;
 			}
-			this.short = ema(this.short, L, fdt, 1.0);
-			this.midTerm = ema(this.midTerm, L, fdt, 5.0);
-			if (this.short > this.ref) this.ref = this.short;
-			else this.ref -= 0.1 * fdt; // 静かな曲に変わったら、ゆっくり基準を下げる
-			const rel = this.short - this.ref; // 0 に近いほど盛り上がっている
-			const rising = this.short - this.midTerm;
-			const kicking = this.t - this.lastKickT < 3;
+			// 速い平均：上がるときはすぐ（サビの入りを逃さない）、下がるときはゆっくり
+			this.fast = ema(this.fast, L, fdt, L > this.fast ? 0.25 : 0.8);
+			this.slow = ema(this.slow, L, fdt, 6.0);
+			if (!silent) {
+				this.heard += fdt;
+				// 最近いちばん大きかった音量・小さかった音量（ゆっくり今の音量に寄っていく）
+				this.hi = this.fast > this.hi ? this.fast : this.hi - 0.025 * fdt;
+				this.lo = this.fast < this.lo ? this.fast : this.lo + 0.025 * fdt;
+			}
+			const contrast = this.hi - this.lo;
+			const range = Math.max(3, contrast);
+			// 0＝その曲の静かなところ、1＝いちばん盛り上がったところ。
+			// まだ静かな所と盛り上がった所の差が見えていない（ずっと同じ音量）うちは、真ん中（0.5）として扱う
+			const pos = contrast < 2 ? 0.5 : clamp01((this.fast - this.lo) / range);
+			const jump = this.fast - this.slow; // 直近で急に大きくなったか（dB）
+			const learned = this.heard > 10; // 曲の幅がある程度わかったか
+			const kickNow = this.t - this.lastRealKickT < 0.7;
+			const kicking = this.t - this.lastRealKickT < 3;
+			const noKickSong = this.t - this.lastRealKickT > 20; // 盛り上がり部分でキックが抜けるのとは区別する
 			const cur = this.section.name;
 
 			let c;
 			if (silent) c = 'break';
-			else if (kicking && rel > (cur === 'drop' ? -4 : -2)) c = 'drop';
-			else if (rel < (cur === 'break' ? -6.5 : -8)) c = 'break';
-			else if (rising > (cur === 'build' ? 0.4 : 1.2)) c = 'build';
+			// キックのない曲（ピアノ・アコースティックなど）は、音量だけでサビを判断する
+			else if (cur === 'drop' ? pos > 0.45 || (!learned && jump > -2) : (learned && (kicking || noKickSong) && pos > (noKickSong ? 0.8 : 0.72)) || (kickNow && jump > 2.5 && pos > 0.55)) c = 'drop';
+			else if (learned && pos < (cur === 'break' ? 0.3 : 0.18)) c = 'break';
+			else if (jump > (cur === 'build' ? 0.4 : 1.0)) c = 'build';
 			else c = 'intro';
 
 			this.secT += fdt;
@@ -204,13 +218,14 @@
 					this.candT = 0;
 				}
 				this.candT += fdt;
-				const need = c === 'drop' ? 0.4 : 1.5; // サビはすぐ、それ以外は少し様子を見る
-				const minStay = c === 'drop' ? 0 : 2.5; // 切り替わった直後は、すぐには戻らない
+				// サビに入るのはすぐ。サビから出るのと、ほかの切り替えは少し様子を見る
+				const need = c === 'drop' ? 0.12 : cur === 'drop' ? 1.0 : 1.2;
+				const minStay = c === 'drop' ? 0 : 2.0;
 				if (this.candT >= need && this.secT >= minStay) this.setSection(SEC[c]);
 			}
 
-			this.buildProgress = this.section.name === 'build' ? ema(this.buildProgress, clamp01((rel + 8) / 6), fdt, 0.3) : 0;
-			this.energy = ema(this.energy, silent ? 0 : clamp01(1 + rel / 12), fdt, 0.25);
+			this.buildProgress = this.section.name === 'build' ? ema(this.buildProgress, clamp01((pos - 0.3) / 0.45), fdt, 0.3) : 0;
+			this.energy = ema(this.energy, silent ? 0 : 0.3 + 0.7 * pos, fdt, 0.25);
 		}
 
 		// テンポがはっきりしているか（キックの間隔がそろっている）
