@@ -858,6 +858,7 @@
 	 * 解析のしかたはプラグイン本体（plugin-main.c）と同じ（96帯域・dB・高音の補正）。
 	 */
 	const Demo = { ctx: null, analyser: null, fileNode: null, micNode: null, micStream: null, mode: 'sim', freq: null, time: null };
+	// micNode / micStream は、マイクとPCの音（画面共有の音）の両方で使う
 	const BINS = 96, LO_HZ = 40, HI_HZ = 16000, KICK_LO = 40, KICK_HI = 130, TILT = 3;
 	// AnalyserNode（Blackman窓・1/N）とプラグイン（Hann窓・4/N）の目盛りの差をそろえる
 	const DB_OFFSET = 20 * Math.log10(1 / 0.21);
@@ -931,6 +932,42 @@
 		}
 	}
 
+	/* PCで流れている音：画面共有の「音声も共有する」で受け取る（Chrome・Edge） */
+	async function startDisplay() {
+		const ctx = ensureCtx();
+		if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+			note('このブラウザでは使えません。Chrome か Edge で開いてください。', true);
+			$('audioSrc').value = Demo.mode;
+			return;
+		}
+		note('共有する画面かタブを選び、「システム音声を共有する」（タブなら「タブの音声も共有する」）をオンにしてください');
+		try {
+			const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, systemAudio: 'include', selfBrowserSurface: 'exclude' });
+			stream.getVideoTracks().forEach((t) => t.stop()); // 映像は使わないので、すぐ止める
+			if (!stream.getAudioTracks().length) {
+				note('音が共有されませんでした。共有の画面で「システム音声を共有する」（タブなら「タブの音声も共有する」）をオンにしてください。', true);
+				$('audioSrc').value = Demo.mode;
+				return;
+			}
+			disconnectInputs();
+			Demo.micStream = stream;
+			Demo.micNode = ctx.createMediaStreamSource(stream);
+			Demo.micNode.connect(Demo.analyser); // スピーカーには出さない（二重に聞こえないように）
+			stream.getAudioTracks()[0].onended = () => {
+				if (Demo.mode === 'display') {
+					disconnectInputs();
+					setMode('sim');
+					note('共有が終わったので、デモの音に戻しました');
+				}
+			};
+			setMode('display');
+			note('PCで流れている音で動いています（音はこのブラウザの中だけで使います）');
+		} catch (e) {
+			note('共有が取り消されました。もう一度「PCで流れている音で試す」を選んでください。', true);
+			$('audioSrc').value = Demo.mode;
+		}
+	}
+
 	async function startMic() {
 		const ctx = ensureCtx();
 		try {
@@ -951,6 +988,7 @@
 	setTimeout(() => fillSelect($('audioSrc'), [
 		{ value: 'sim', label: 'デモの音（疑似）' },
 		{ value: 'file', label: '音楽ファイルで試す…' },
+		{ value: 'display', label: 'PCで流れている音で試す' },
 		{ value: 'mic', label: 'マイクで試す' },
 	], 'sim'), 10);
 	$('audioSrc').onchange = (e) => {
@@ -963,6 +1001,8 @@
 			$('musicFile').click();
 		} else if (v === 'mic') {
 			startMic();
+		} else if (v === 'display') {
+			startDisplay();
 		}
 	};
 	$('musicFile').onchange = (e) => {
