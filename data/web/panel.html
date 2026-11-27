@@ -94,6 +94,10 @@
 	.pal.on { border-color: #fff; }
 	.pal-label { display: block; text-align: center; font-size: 10px; color: var(--muted); margin-top: 2px; }
 	.pal-wrap { display: flex; flex-direction: column; align-items: center; }
+	.credits { display: grid; grid-template-columns: auto 1fr; } /* 「：」の位置をそろえる */
+	.pal.empty { background: transparent !important; border: 2px dashed #5d5e6b; position: relative; cursor: default; }
+	.pal.empty::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: #7d7e8c; font-size: 18px; line-height: 1; }
+	.mine-row { margin-bottom: 12px; }
 	.colors { display: flex; gap: 10px; }
 	.color { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
 	.color input[type=color] { width: 26px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
@@ -272,6 +276,7 @@
 				</section>
 				<section class="group">
 					<h2>自分で選ぶ</h2>
+					<div class="palettes mine-row"><div class="pal-wrap"><button class="pal empty" id="minePal" title="自分の色"></button><span class="pal-label">自分の色</span></div></div>
 					<div class="colors">
 						<label class="color"><input type="color" id="color1"><span>メイン</span><code id="c1v"></code></label>
 						<label class="color"><input type="color" id="color2"><span>サブ</span><code id="c2v"></code></label>
@@ -324,7 +329,7 @@
 					<p class="about-ver" id="aboutVer">バージョン 1.0.0</p>
 					<p class="about-copy">© 2026 OLTO KAMOGAWA</p>
 					<p class="hint">OBS Studio 用の非公式プラグインです。</p>
-					<p class="hint">ライセンス：GNU General Public License v2 以降<br>フォント：Zen Kaku Gothic New（SIL Open Font License 1.1）</p>
+					<div class="hint credits"><span>license</span><span>：GNU General Public License v2 以降</span><span>font</span><span>：Zen Kaku Gothic New（SIL Open Font License 1.1）</span><span></span><span>：Normaline by Kei Kawakami</span></div>
 				</section>
 			</div>
 		</div>
@@ -360,7 +365,7 @@
 	const palettes = () => AV.STYLES[opts.style].palettes;
 
 	// プラグインに送る設定の項目（エンジンの項目＋プラグイン側の項目）
-	const EXTRA = { gain: 1, width: 1920, height: 1080, audio_source: '' };
+	const EXTRA = { gain: 1, width: 1920, height: 1080, audio_source: '', ucolor1: '', ucolor2: '' }; // ucolor＝おすすめ配色を選ぶ前に自分で決めていた色
 	const HOST_KEYS = Object.keys(AV.DEFAULTS).filter((k) => k !== 'faspect').concat(Object.keys(EXTRA));
 	const opts = AV.normalize(Object.assign({}, AV.DEFAULTS, EXTRA));
 	let imagePath = ''; // 中央の画像の実際のパス（OBSに送る値）。opts.image はプレビュー用のアドレス
@@ -536,19 +541,22 @@
 	}
 
 	/* 配色 */
-	let palStyle = '';
+	let palKey = '';
+	const isHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+	const hasMine = () => isHex(opts.ucolor1) && isHex(opts.ucolor2);
 	function buildPalettes() {
-		if (palStyle === opts.style) return;
-		palStyle = opts.style;
+		if (palKey === opts.style) return;
+		palKey = opts.style;
 		$('palettes').innerHTML = '';
 		$('palTitle').textContent = AV.STYLES[opts.style].label + 'のおすすめ配色';
-		palettes().forEach((pl) => {
+		const add = (c1, c2, name) => {
 			const w = document.createElement('div');
 			w.className = 'pal-wrap';
-			w.innerHTML = `<button class="pal" title="${pl.name}" style="background:linear-gradient(135deg,${pl.c1},${pl.c2})"></button><span class="pal-label">${pl.name}</span>`;
-			w.querySelector('button').onclick = () => set({ color1: pl.c1, color2: pl.c2 });
+			w.innerHTML = `<button class="pal" data-c1="${c1}" data-c2="${c2}" title="${name}" style="background:linear-gradient(135deg,${c1},${c2})"></button><span class="pal-label">${name}</span>`;
+			w.querySelector('button').onclick = () => set({ color1: c1, color2: c2 });
 			$('palettes').appendChild(w);
-		});
+		};
+		palettes().forEach((pl) => add(pl.c1, pl.c2, pl.name));
 	}
 
 	/* 大きさ */
@@ -600,8 +608,11 @@
 	$('pcolor').oninput = (e) => set({ pcolor: e.target.value });
 	document.querySelectorAll('.edge-sw').forEach((b) => (b.onclick = () => set({ pcolor: b.dataset.c })));
 	for (const k of ['oshape', 'fshape', 'bshape', 'wreact']) document.querySelectorAll(`#${k} button`).forEach((b) => (b.onclick = () => set({ [k]: b.dataset.v })));
-	$('color1').oninput = (e) => set({ color1: e.target.value });
-	$('color2').oninput = (e) => set({ color2: e.target.value });
+	// 自分で色を選んだら「自分の色」として覚えておく
+	$('color1').oninput = (e) => set({ color1: e.target.value, ucolor1: e.target.value, ucolor2: opts.color2 });
+	$('color2').oninput = (e) => set({ color2: e.target.value, ucolor1: opts.color1, ucolor2: e.target.value });
+	// おすすめ配色を試したあとでも、自分で選んでいた色に戻せる
+	$('minePal').onclick = () => hasMine() && set({ color1: opts.ucolor1, color2: opts.ucolor2 });
 	document.querySelectorAll('#quality button').forEach((b) => (b.onclick = () => set({ quality: b.dataset.q })));
 	$('reset').onclick = () => {
 		if (hosted) {
@@ -774,10 +785,7 @@
 		buildPalettes();
 		on('.style-card', (c) => c.dataset.style === opts.style);
 		on('.theme-card', (c) => c.dataset.theme === opts.theme);
-		on('.pal', (p) => {
-			const i = [...document.querySelectorAll('.pal')].indexOf(p);
-			return palettes()[i].c1 === opts.color1 && palettes()[i].c2 === opts.color2;
-		});
+		on('#palettes .pal', (p) => p.dataset.c1.toLowerCase() === String(opts.color1).toLowerCase() && p.dataset.c2.toLowerCase() === String(opts.color2).toLowerCase());
 		$('themeDesc').textContent = AV.THEMES[opts.theme].desc;
 		$('shapeTitle').textContent = AV.THEMES[opts.theme].label + 'の設定';
 		for (const k of ['oshape', 'fshape', 'wreact']) on(`#${k} button`, (b) => b.dataset.v === opts[k]);
@@ -804,6 +812,13 @@
 		$('color2').value = opts.color2;
 		$('c1v').textContent = opts.color1.toUpperCase();
 		$('c2v').textContent = opts.color2.toUpperCase();
+		const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+		// 自分の色：まだ選んでいなければ点線の空き枠、選ぶとメイン→サブのグラデーションで登録
+		const mp = $('minePal');
+		mp.classList.toggle('empty', !hasMine());
+		mp.style.background = hasMine() ? `linear-gradient(135deg,${opts.ucolor1},${opts.ucolor2})` : '';
+		mp.title = hasMine() ? '自分の色' : 'メインとサブの色を選ぶと、ここに登録されます';
+		mp.classList.toggle('on', hasMine() && same(opts.ucolor1, opts.color1) && same(opts.ucolor2, opts.color2));
 		$('imgAdjust').classList.toggle('hidden', !imagePath);
 		$('imgPrev').src = opts.image || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 		$('sw').value = opts.width;

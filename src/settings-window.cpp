@@ -77,6 +77,8 @@ static bool is_id(const QString &s)
 }
 static const char *BOOL_KEYS[] = {"mirror", "peaks", "spin", "orim", "pline", "pshadow", "calm"};
 static const char *COLOR_KEYS[] = {"color1", "color2", "pcolor"};
+/* 「自分の色」：おすすめ配色を選ぶ前に自分で決めていた色。設定画面が戻すために覚えておくだけで、描画には使わない */
+static const char *MINE_KEYS[] = {"ucolor1", "ucolor2"};
 static const char *IMAGE_EXTS[] = {"png", "jpg", "jpeg", "gif", "webp"};
 
 /* "#rrggbb" → OBSの色（0xAABBGGRR）。形が違えば false */
@@ -257,6 +259,8 @@ private:
 			o[k] = obs_data_get_bool(s, k);
 		for (const char *k : COLOR_KEYS)
 			o[k] = to_hex_color(obs_data_get_int(s, k));
+		for (const char *k : MINE_KEYS) /* まだ一度も自分で選んでいなければ空 */
+			o[k] = obs_data_has_user_value(s, k) ? to_hex_color(obs_data_get_int(s, k)) : QString();
 		o["image"] = QString::fromUtf8(obs_data_get_string(s, "image"));
 		o["audio_source"] = QString::fromUtf8(obs_data_get_string(s, "audio_source"));
 		obs_data_release(s);
@@ -433,6 +437,13 @@ private:
 			}
 		}
 		for (const char *k : COLOR_KEYS) {
+			long long c;
+			if (v.contains(k) && v[k].isString() && parse_hex_color(v[k].toString(), &c)) {
+				obs_data_set_int(d, k, c);
+				n++;
+			}
+		}
+		for (const char *k : MINE_KEYS) {
 			long long c;
 			if (v.contains(k) && v[k].isString() && parse_hex_color(v[k].toString(), &c)) {
 				obs_data_set_int(d, k, c);
