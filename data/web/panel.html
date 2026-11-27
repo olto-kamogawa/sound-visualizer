@@ -98,6 +98,17 @@
 	.pal.empty { background: transparent !important; border: 2px dashed #5d5e6b; position: relative; cursor: default; }
 	.pal.empty::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: #7d7e8c; font-size: 18px; line-height: 1; }
 	.mine-row { margin-bottom: 12px; }
+	.pal { background-origin: border-box; } /* 縁のすき間にグラデーションの継ぎ目が出ないように */
+	.pal.rand { position: relative; overflow: visible; }
+	.pal.rand.fresh { background: conic-gradient(#ff5a5a, #ffd84a, #4adf7a, #4ac0ff, #b46eff, #ff5a5a); }
+	/* 押したとき：ボタンのまわりを光の軌跡が一周する */
+	.pal.rand::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; opacity: 0; pointer-events: none;
+		background: conic-gradient(from 0deg, transparent 0 62%, rgba(255,255,255,.15) 75%, rgba(255,255,255,.95) 99%, transparent 100%);
+		-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+		mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+		filter: drop-shadow(0 0 3px rgba(255,255,255,.8)); }
+	.pal.rand.spin::after { animation: orbit .6s cubic-bezier(.25,.6,.35,1); }
+	@keyframes orbit { 0% { opacity: 0; transform: rotate(0); } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; transform: rotate(360deg); } }
 	.colors { display: flex; gap: 10px; }
 	.color { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
 	.color input[type=color] { width: 26px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
@@ -278,12 +289,11 @@
 					<h2>自分で選ぶ</h2>
 					<div class="palettes mine-row"><div class="pal-wrap"><button class="pal empty" id="minePal" title="自分の色"></button><span class="pal-label">自分の色</span></div></div>
 					<div class="colors">
-						<label class="color"><input type="color" id="color1"><span>メイン</span><code id="c1v"></code></label>
-						<label class="color"><input type="color" id="color2"><span>サブ</span><code id="c2v"></code></label>
+						<label class="color"><input type="color" id="color1"><span>メインカラー</span><code id="c1v"></code></label>
+						<label class="color"><input type="color" id="color2"><span>サブカラー</span><code id="c2v"></code></label>
 					</div>
-					<div class="toggle" style="margin-top:12px"><span>色を塗り分ける</span><label class="switch"><input type="checkbox" id="csplit"><span></span></label></div>
+					<div class="toggle" style="margin-top:12px"><span>サブカラーを使用する</span><label class="switch"><input type="checkbox" id="csplit"><span></span></label></div>
 					<div class="field" id="cfillField"><span>塗り分け方</span><div class="seg full" id="cfill" style="grid-template-columns:1fr 1fr"><button data-v="grad">グラデーション</button><button data-v="alt">交互</button></div></div>
-					<p class="hint" id="csplitHint">オフにすると、メインの色1色で描きます。</p>
 				</section>
 			</div>
 
@@ -542,6 +552,37 @@
 
 	/* 配色 */
 	let palKey = '';
+	let randC = null, rolling = false;
+	const randHex = () => '#' + Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, '0');
+	function paintRandom() {
+		const b = $('randPal');
+		if (!b) return;
+		b.style.background = randC ? `linear-gradient(135deg,${randC.c1},${randC.c2})` : '';
+		b.classList.toggle('fresh', !randC);
+		b.dataset.c1 = randC ? randC.c1 : '';
+		b.dataset.c2 = randC ? randC.c2 : '';
+	}
+	// ルーレットのように色がくるくる変わってから止まる
+	function rollRandom() {
+		if (rolling) return;
+		rolling = true;
+		const b = $('randPal');
+		b.classList.remove('spin');
+		void b.offsetWidth;
+		b.classList.add('spin');
+		let n = 0;
+		const steps = 12;
+		const tick = () => {
+			randC = { c1: randHex(), c2: randHex() };
+			paintRandom();
+			if (++n < steps) setTimeout(tick, 25 + n * n * 1.6); // だんだんゆっくり
+			else {
+				rolling = false;
+				set({ color1: randC.c1, color2: randC.c2 });
+			}
+		};
+		tick();
+	}
 	const isHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ''));
 	const hasMine = () => isHex(opts.ucolor1) && isHex(opts.ucolor2);
 	function buildPalettes() {
@@ -557,6 +598,13 @@
 			$('palettes').appendChild(w);
 		};
 		palettes().forEach((pl) => add(pl.c1, pl.c2, pl.name));
+		// ランダム：押すたびに完全ランダムな2色（変な色になるのも楽しんでもらう）。自分の色は上書きしない
+		const w = document.createElement('div');
+		w.className = 'pal-wrap';
+		w.innerHTML = `<button class="pal rand" id="randPal" title="押すたびにランダムな配色"></button><span class="pal-label">ランダム</span>`;
+		w.querySelector('button').onclick = rollRandom;
+		$('palettes').appendChild(w);
+		paintRandom();
 	}
 
 	/* 大きさ */
@@ -609,8 +657,13 @@
 	document.querySelectorAll('.edge-sw').forEach((b) => (b.onclick = () => set({ pcolor: b.dataset.c })));
 	for (const k of ['oshape', 'fshape', 'bshape', 'wreact']) document.querySelectorAll(`#${k} button`).forEach((b) => (b.onclick = () => set({ [k]: b.dataset.v })));
 	// 自分で色を選んだら「自分の色」として覚えておく
-	$('color1').oninput = (e) => set({ color1: e.target.value, ucolor1: e.target.value, ucolor2: opts.color2 });
-	$('color2').oninput = (e) => set({ color2: e.target.value, ucolor1: opts.color1, ucolor2: e.target.value });
+	// カラーピッカーは「自分の色」の編集欄。おすすめ配色やランダムを選んでも上書きされない
+	// （まだ登録していないときは今の配色を初期値として出し、触った時点で登録する）
+	const pickColors = () => ({ c1: $('color1').value, c2: $('color2').value });
+	$('color1').oninput = $('color2').oninput = () => {
+		const { c1, c2 } = pickColors();
+		set({ color1: c1, color2: c2, ucolor1: c1, ucolor2: c2 });
+	};
 	// おすすめ配色を試したあとでも、自分で選んでいた色に戻せる
 	$('minePal').onclick = () => hasMine() && set({ color1: opts.ucolor1, color2: opts.ucolor2 });
 	document.querySelectorAll('#quality button').forEach((b) => (b.onclick = () => set({ quality: b.dataset.q })));
@@ -798,7 +851,6 @@
 		if (opts.cfill !== 'solid') lastSplit = opts.cfill;
 		$('csplit').checked = opts.cfill !== 'solid';
 		$('cfillField').classList.toggle('hidden', opts.cfill === 'solid');
-		$('csplitHint').classList.toggle('hidden', opts.cfill !== 'solid');
 		$('pcolor').value = opts.pcolor;
 		$('pcolorField').classList.toggle('hidden', !opts.pline);
 		document.querySelectorAll('.group[data-style]').forEach((el) => el.classList.toggle('hidden', el.dataset.style !== opts.style));
@@ -808,16 +860,18 @@
 			$(k).value = opts[k];
 			$(k + 'V').textContent = k === 'count' || k === 'layers' ? opts[k] : Number(opts[k]).toFixed(2);
 		}
-		$('color1').value = opts.color1;
-		$('color2').value = opts.color2;
-		$('c1v').textContent = opts.color1.toUpperCase();
-		$('c2v').textContent = opts.color2.toUpperCase();
+		const e1 = hasMine() ? opts.ucolor1 : opts.color1,
+			e2 = hasMine() ? opts.ucolor2 : opts.color2;
+		$('color1').value = e1;
+		$('color2').value = e2;
+		$('c1v').textContent = e1.toUpperCase();
+		$('c2v').textContent = e2.toUpperCase();
 		const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-		// 自分の色：まだ選んでいなければ点線の空き枠、選ぶとメイン→サブのグラデーションで登録
+		// 自分の色：まだ選んでいなければ点線の空き枠、選ぶとメインカラー→サブカラーのグラデーションで登録
 		const mp = $('minePal');
 		mp.classList.toggle('empty', !hasMine());
 		mp.style.background = hasMine() ? `linear-gradient(135deg,${opts.ucolor1},${opts.ucolor2})` : '';
-		mp.title = hasMine() ? '自分の色' : 'メインとサブの色を選ぶと、ここに登録されます';
+		mp.title = hasMine() ? '自分の色' : 'メインカラー・サブカラーを選ぶと、ここに登録されます';
 		mp.classList.toggle('on', hasMine() && same(opts.ucolor1, opts.color1) && same(opts.ucolor2, opts.color2));
 		$('imgAdjust').classList.toggle('hidden', !imagePath);
 		$('imgPrev').src = opts.image || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
