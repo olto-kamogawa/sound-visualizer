@@ -99,17 +99,20 @@
 	.pal.empty { background: transparent !important; border: 2px dashed #5d5e6b; position: relative; cursor: default; }
 	.pal.empty::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: #7d7e8c; font-size: 18px; line-height: 1; }
 	.mine-row { margin-bottom: 12px; }
-	.pal { background-origin: border-box; } /* 縁のすき間にグラデーションの継ぎ目が出ないように */
+	.pal { background-origin: border-box !important; } /* 縁のすき間にグラデーションの継ぎ目が出ないように */
 	.pal.rand { position: relative; overflow: visible; }
 	.pal.rand.fresh { background: conic-gradient(#ff5a5a, #ffd84a, #4adf7a, #4ac0ff, #b46eff, #ff5a5a); }
 	/* 押したとき：ボタンのまわりを光の軌跡が一周する */
-	.pal.rand::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; opacity: 0; pointer-events: none;
-		background: conic-gradient(from 0deg, transparent 0 62%, rgba(255,255,255,.15) 75%, rgba(255,255,255,.95) 99%, transparent 100%);
-		-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
-		mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+	/* 軌跡の先頭：小さな光の球 */
+	.pal.rand::before { content: ''; position: absolute; inset: -12px; border-radius: 50%; pointer-events: none; z-index: 1;
+		opacity: var(--glow, 0); transform: rotate(var(--orbit, 0deg));
+		background: radial-gradient(circle at 50% 8px, #fff 0 1.5px, rgba(255,255,255,.75) 2.3px, rgba(255,255,255,.25) 3.5px, transparent 5.5px);
+		filter: drop-shadow(0 0 3px rgba(255,255,255,.9)); }
+	.pal.rand::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none; opacity: var(--tglow, 0); transform: rotate(var(--orbit, 0deg));
+		background: conic-gradient(from 0deg, transparent 0 calc(99% - var(--tail, 38%)), rgba(255,255,255,.15) calc(99% - var(--tail, 38%) * .65), rgba(255,255,255,.9) 97.5%, rgba(255,255,255,0) 100%);
+		-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+		mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 		filter: drop-shadow(0 0 3px rgba(255,255,255,.8)); }
-	.pal.rand.spin::after { animation: orbit .6s cubic-bezier(.25,.6,.35,1); }
-	@keyframes orbit { 0% { opacity: 0; transform: rotate(0); } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; transform: rotate(360deg); } }
 	.colors { display: flex; gap: 10px; }
 	.color { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
 	.color input[type=color] { width: 26px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
@@ -574,25 +577,50 @@
 		b.dataset.c2 = randC ? randC.c2 : '';
 	}
 	// ルーレットのように色がくるくる変わってから止まる
+	// 押すと、光の軌跡がふちを1周しながら、中の色がなめらかに移り変わって止まる（1フレームずつ描く）
+	const hexRgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+	const rgbHex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+	const mixHex = (a, b, f) => rgbHex(hexRgb(a).map((v, k) => v + (hexRgb(b)[k] - v) * f));
 	function rollRandom() {
 		if (rolling) return;
 		rolling = true;
 		const b = $('randPal');
-		b.classList.remove('spin');
-		void b.offsetWidth;
-		b.classList.add('spin');
-		let n = 0;
-		const steps = 12;
-		const tick = () => {
-			randC = { c1: randHex(), c2: randHex() };
-			paintRandom();
-			if (++n < steps) setTimeout(tick, 25 + n * n * 1.6); // だんだんゆっくり
+		const start = randC || { c1: '#ff5a5a', c2: '#4ac0ff' };
+		const keys = [start];
+		for (let k = 0; k < 4; k++) keys.push({ c1: randHex(), c2: randHex() }); // 最後のひとつが結果
+		const dur = 900,
+			t0 = performance.now();
+		b.classList.remove('fresh');
+		const frame = (now) => {
+			const t = Math.min(1, (now - t0) / dur);
+			const e = 1 - Math.pow(1 - t, 3); // 最初は速く、だんだんゆっくり
+			const pos = e * (keys.length - 1),
+				i = Math.min(keys.length - 2, Math.floor(pos)),
+				f = pos - i,
+				sm = f * f * (3 - 2 * f);
+			const c1 = mixHex(keys[i].c1, keys[i + 1].c1, sm),
+				c2 = mixHex(keys[i].c2, keys[i + 1].c2, sm);
+			b.style.background = `linear-gradient(135deg,${c1},${c2})`;
+			b.style.setProperty('--orbit', e * 360 + 'deg');
+			// 光は、尾をのばしながらスッと現れ、尾を縮めながらスッと消える
+			const ss = (a, z, x) => {
+				const k = Math.min(1, Math.max(0, (x - a) / (z - a)));
+				return k * k * (3 - 2 * k);
+			};
+			const g = ss(0, 0.3, t) * (1 - ss(0.5, 1, t));
+			const gt = ss(0, 0.3, t) * (1 - ss(0.4, 0.82, t)); // 軌跡は球より少し早く消える
+			b.style.setProperty('--glow', g.toFixed(3));
+			b.style.setProperty('--tglow', gt.toFixed(3));
+			b.style.setProperty('--tail', (6 + 34 * g).toFixed(1) + '%');
+			if (t < 1) requestAnimationFrame(frame);
 			else {
 				rolling = false;
+				randC = keys[keys.length - 1];
+				paintRandom();
 				set({ color1: randC.c1, color2: randC.c2 });
 			}
 		};
-		tick();
+		requestAnimationFrame(frame);
 	}
 	const isHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ''));
 	const hasMine = () => isHex(opts.ucolor1) && isHex(opts.ucolor2);
