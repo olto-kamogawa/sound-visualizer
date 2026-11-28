@@ -1055,7 +1055,7 @@
 			d -= sg[1];
 		}
 	}
-	// 【実験】音の高さごとに反応をならす：それぞれの高さの「ふだんの大きさ」を覚えておき、それを基準に動かす。
+	// 音の高さごとに反応をならす：それぞれの高さの「ふだんの大きさ」を覚えておき、それを基準に動かす。
 	// 声のように低い〜中くらいの音ばかりの音でも、高い側まで動くようになる。k＝効き具合（0〜1）
 	function levelBands(st, vals, dt, k) {
 		const n = vals.length;
@@ -1126,8 +1126,8 @@
 			const per = 2 * (W + H);
 			const n = Math.max(48, Math.round(o.count * (style === 'cool' ? 2.2 : style === 'pop' ? 1.8 : 2.5)));
 			const half = Math.ceil(n / 2);
-			const raw = audio.sample(half);
-			const vals = o.blevel ? levelBands(st, raw, dt, o.blevelK == null ? 1 : o.blevelK) : raw;
+			// 声のように低い音に偏った音でも、枠の全体が動くように、音の高さごとに反応をならす
+			const vals = levelBands(st, audio.sample(half), dt, 1);
 			const bounce = style === 'pop' ? popBounce(audio, 0.15 + 0.15 * bo) : 1;
 			const fshape0 = o.fshape || 'square';
 			const onEdges = fshape0 === 'square' || fshape0 === 'blocks';
@@ -1932,5 +1932,5 @@
 		}
 	}
 
-	global.AV = { SimAudio, THEMES, STYLES, DEFAULTS, Renderer, parseParams, normalize, SECTIONS, barShape, levelBands };
+	global.AV = { SimAudio, THEMES, STYLES, DEFAULTS, Renderer, parseParams, normalize, SECTIONS, barShape };
 })(window);

@@ -1055,6 +1055,29 @@
 			d -= sg[1];
 		}
 	}
+	// 音の高さごとに反応をならす：それぞれの高さの「ふだんの大きさ」を覚えておき、それを基準に動かす。
+	// 声のように低い〜中くらいの音ばかりの音でも、高い側まで動くようになる。k＝効き具合（0〜1）
+	function levelBands(st, vals, dt, k) {
+		const n = vals.length;
+		if (!st.lv || st.lv.length !== n) st.lv = Float32Array.from(vals, (v) => Math.max(0.05, v));
+		const a = 1 - Math.exp(-dt / 3); // 3秒くらいかけて慣れる
+		let g = 0;
+		for (let i = 0; i < n; i++) {
+			st.lv[i] += (vals[i] - st.lv[i]) * a;
+			g += st.lv[i];
+		}
+		g = g / n + 1e-4;
+		const out = new Float32Array(n);
+		for (let i = 0; i < n; i++) {
+			// それぞれの高さの「ふだんの大きさ」が 0.45 くらいになるようにそろえる。
+			// ただし、ほとんど鳴っていない高さ（雑音など）まで目立たないよう、全体の平均の 12% を下限にする
+			const gain = 0.45 / (st.lv[i] + 0.12 * g);
+			const lev = Math.min(1.15, vals[i] * gain);
+			out[i] = vals[i] + (lev - vals[i]) * k;
+		}
+		return out;
+	}
+
 	THEMES.frame = {
 		label: 'フレーム',
 		desc: '四角い枠の周りにバー。立ち絵やカメラ、ゲーム画面の枠に',
@@ -1103,7 +1126,8 @@
 			const per = 2 * (W + H);
 			const n = Math.max(48, Math.round(o.count * (style === 'cool' ? 2.2 : style === 'pop' ? 1.8 : 2.5)));
 			const half = Math.ceil(n / 2);
-			const vals = audio.sample(half);
+			// 声のように低い音に偏った音でも、枠の全体が動くように、音の高さごとに反応をならす
+			const vals = levelBands(st, audio.sample(half), dt, 1);
 			const bounce = style === 'pop' ? popBounce(audio, 0.15 + 0.15 * bo) : 1;
 			const fshape0 = o.fshape || 'square';
 			const onEdges = fshape0 === 'square' || fshape0 === 'blocks';
