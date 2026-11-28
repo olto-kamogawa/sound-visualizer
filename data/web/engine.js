@@ -71,6 +71,7 @@
 			// キック：間奏以外は毎拍
 			const kickOn = sec.name !== 'break' || beat % 2 === 0;
 			this.onBeat = !this.paused && beat !== this.lastBeat && kickOn;
+			if (this.onBeat) this.kickPower = beat % 4 === 0 ? 1 : 0.75; // 試作の音：小節の頭を強く
 			if (beat !== this.lastBeat) this.lastBeat = beat;
 			const kickEnv = kickOn ? Math.exp(-phase * 7) : 0;
 			this.kick = kickEnv;
@@ -629,13 +630,16 @@
 			const maxR = Math.min(w, h) / 2 - pad;
 			const R = maxR * 0.36;
 			const bounce = style === 'pop' ? popBounce(audio, 0.08 + 0.1 * bo) : 1;
-			const pulse = (1 + (audio.bass * (0.1 + 0.12 * bo) + fl * 0.08 * bo) * o.intensity * (style === 'cool' ? 0.4 : 1)) * bounce;
+			// 中央の円の脈：ベースの鳴りっぱなしには少しだけ、キックで「ドン」と大きく（強いキックほど大きく）
+			const kp = audio.kickPower == null ? 1 : audio.kickPower;
+			const thump = audio.kick * kp * 0.75 + audio.bass * 0.3;
+			const pulse = (1 + (thump * (0.1 + 0.12 * bo) + fl * 0.08 * bo) * o.intensity * (style === 'cool' ? 0.4 : 1)) * bounce;
 			const core = R * Math.min(pulse, 1.3);
 			if (o.spin) st.rot += dt * (0.08 + 0.25 * hy + 0.9 * bo) * (style === 'cool' ? 0.5 : 1);
 
 			// 波紋
 			if (audio.onBeat && (style !== 'pop' || bo > 0.05 || audio.lastBeat % 2 === 0))
-				st.rings.push({ age: 0, power: 0.5 + hy * 0.4 + bo * 0.5 });
+				st.rings.push({ age: 0, power: (0.5 + hy * 0.4 + bo * 0.5) * (0.55 + 0.45 * kp) });
 			if (audio.sectionChanged && audio.section.name === 'drop')
 				for (let k = 0; k < (style === 'pop' ? 2 : 4); k++) st.rings.push({ age: -k * 0.09, power: 1 + bo });
 			const life = 1.4 - bo * 0.3;
@@ -683,6 +687,7 @@
 			const r0 = core + maxR * (o.orim ? 0.085 : 0.04); // 光の縁があるときは、縁のぶん少し離す
 			const lenMax = (maxR * 0.92 - r0) * (0.75 + 0.25 * bo);
 			if (o.oshape === 'arcs') this.arcs(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo);
+			else if (o.oshape === 'line') this.line(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo, pad);
 			else this.bars(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo, hy, pad);
 
 			// 中央
@@ -842,6 +847,80 @@
 		},
 
 		// 区切られた弧：扇形のマスが内側から外側へ点灯する
+		// ライン：音の高さごとの強さをなめらかな線でつないで、円の周りを包む（フレームのラインと同じ見せ方）
+		line(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo, pad) {
+			const style = o.style;
+			const n = Math.max(32, Math.min(128, Math.floor(o.count / 2) * 2));
+			const half = n / 2,
+				vals = levelBands(st, audio.sample(half), dt, 1);
+			const base = r0 + 3 * u;
+			const pts = [];
+			for (let i = 0; i < n; i++) {
+				const k = i < half ? i : n - 1 - i;
+				const v = Math.min(1, vals[k] * o.intensity);
+				const a = (i / n) * Math.PI * 2 + st.rot - Math.PI / 2;
+				const r = base + v * lenMax * 0.95;
+				pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+			}
+			const contour = new Path2D();
+			const mid = (i) => [(pts[i][0] + pts[(i + 1) % n][0]) / 2, (pts[i][1] + pts[(i + 1) % n][1]) / 2];
+			const m0 = mid(n - 1);
+			contour.moveTo(m0[0], m0[1]);
+			for (let i = 0; i < n; i++) {
+				const m1 = mid(i);
+				contour.quadraticCurveTo(pts[i][0], pts[i][1], m1[0], m1[1]);
+			}
+			contour.closePath();
+			const inner = new Path2D();
+			inner.arc(cx, cy, r0, 0, Math.PI * 2);
+			const band = new Path2D();
+			band.addPath(contour);
+			band.addPath(inner);
+			let g = ctx.createLinearGradient(cx, cy + r0 + lenMax, cx, cy - r0 - lenMax);
+			g.addColorStop(0, o.color1);
+			g.addColorStop(1, o.color2);
+			if (o.cfill !== 'grad' && style !== 'neon') g = o.color1;
+
+			ctx.save();
+			ctx.lineJoin = 'round';
+			if (style === 'pop') {
+				if (POP.shadow) {
+					ctx.save();
+					ctx.translate(POP_SHADOW[0] * u, POP_SHADOW[1] * u);
+					ctx.fillStyle = 'rgba(30,15,60,0.4)';
+					ctx.fill(band, 'evenodd');
+					ctx.restore();
+				}
+				if (POP.on) {
+					ctx.lineWidth = POP_LINE * u;
+					ctx.strokeStyle = POP.color;
+					ctx.stroke(contour);
+				}
+				ctx.fillStyle = g;
+				ctx.fill(band, 'evenodd');
+			} else if (style === 'neon') {
+				ctx.shadowBlur = Math.min(pad, (8 + 24 * fl * bo) * o.glow);
+				ctx.globalAlpha = 0.22 + 0.15 * bo;
+				ctx.fillStyle = g;
+				ctx.fill(band, 'evenodd');
+				ctx.globalAlpha = 1;
+				ctx.strokeStyle = g;
+				ctx.shadowColor = o.color1;
+				ctx.lineWidth = (2.5 + 1.5 * fl * bo) * u;
+				ctx.stroke(contour);
+			} else {
+				const coolK = 1 + 0.5 * bo + 0.5 * fl * bo;
+				if (o.cfill === 'grad') {
+					ctx.fillStyle = rgba(hexToRgb(o.color1), 0.06);
+					ctx.fill(band, 'evenodd');
+					ctx.lineWidth = Math.max(1, COOL_LW * u * coolK);
+					ctx.strokeStyle = rgba(hexToRgb(o.color2), 0.95);
+					ctx.stroke(contour);
+				} else outline(ctx, band, hexToRgb(o.color1), u, coolK, 0.06, 'evenodd');
+			}
+			ctx.restore();
+		},
+
 		arcs(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo) {
 			const style = o.style;
 			const sectors = Math.max(16, Math.min(style === 'pop' ? 40 : 72, Math.floor(o.count / (style === 'pop' ? 3 : 2)) * 2));
@@ -1603,7 +1682,8 @@
 				st.pulses.push({ age: 0, power });
 				if (st.pulses.length > 8) st.pulses.shift();
 			};
-			if (audio.onBeat) add(0.6 + 0.4 * hy + 0.6 * bo);
+			// 波動の大きさもキックの強さに合わせる
+			if (audio.onBeat) add((0.6 + 0.4 * hy + 0.6 * bo) * (0.55 + 0.45 * (audio.kickPower == null ? 1 : audio.kickPower)));
 			if (audio.sectionChanged && audio.section.name === 'drop') add(1.6 + bo);
 			for (const p of st.pulses) p.age += dt;
 			st.pulses = st.pulses.filter((p) => p.age < LIFE);
@@ -1677,7 +1757,9 @@
 					launch(x, height * 0.45, drift + sv, false);
 				}
 			};
-			if (audio.onBeat) spawn(bo > 0.05 ? 1 + Math.round(3 * bo) : Math.random() < 0.5 + hy * 0.4 ? 1 : 0, 1 + 0.9 * bo);
+			// キックのたびに必ず跳ねる（サビは数を増やす）。高さはキックの強さに合わせる
+			const kp = audio.kickPower == null ? 1 : audio.kickPower;
+			if (audio.onBeat) spawn(bo > 0.05 ? 1 + Math.round(3 * bo * kp) : 1, (0.55 + 0.45 * kp) * (1 + 0.9 * bo));
 			if (audio.sectionChanged && audio.section.name === 'drop') spawn(6, 1.6 + bo);
 
 			// 動かす

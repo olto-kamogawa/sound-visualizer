@@ -16,6 +16,16 @@
 	for (const s of AV.SECTIONS) SEC[s.name] = s;
 
 	const SILENT_DB = -55; // これより小さい音は「無音」
+	// キックがない曲で「音の立ち上がり」を見るときの、音の高さごとの重み。
+	// ハイハット・シンバル・歌の「さ」「し」のような高い音は、細かく鳴りっぱなしなのでリズムの手がかりにしにくい。
+	// 1kHz までは全部、1〜4kHz でだんだん減らし、4kHz より上は 1割だけ数える
+	const FLUX_W = Float32Array.from({ length: BINS }, (_, i) => {
+		const f = 40 * Math.pow(400, i / (BINS - 1));
+		if (f <= 1000) return 1;
+		if (f >= 4000) return 0.1;
+		return 1 - 0.9 * (Math.log(f / 1000) / Math.log(4));
+	});
+	const FLUX_WSUM = FLUX_W.reduce((a, b) => a + b, 0) / BINS; // 全部数えたときと同じ大きさにそろえる
 	const clamp01 = (x) => Math.max(0, Math.min(1, x));
 	const ema = (cur, x, dt, tau) => cur + (x - cur) * (1 - Math.exp(-dt / tau));
 
@@ -30,17 +40,20 @@
 			// キック
 			this.kick = 0;
 			this.onBeat = false;
+			this.kickPower = 1; // 今のキックの強さ 0〜1（最近いちばん強いキック＝1）。反応の大きさに使う
 			this.lastBeat = 0;
 			this.beatLen = 0.476; // 拍の長さ（キックの間隔から推定。最初は126BPM相当）
 			this.intervals = [];
 			this.kickAvg = -60;
 			this.kickHist = [];
+			this.kickPeak = -60; // 最近のキックの強さ（ゆっくり下がる）
 			this.lastKickT = -99;
 			this.lastRealKickT = -99; // 低音のキックとして見つけた最後の時刻
 			// キックがない曲用：音全体の立ち上がり（スペクトルの増え方）
 			this.prevB = null;
 			this.fluxAvg = 0;
 			this.fluxHist = [];
+			this.fluxPeak = 0; // 最近いちばん強かった立ち上がり（だんだん下がる）
 
 			// 曲の展開
 			this.section = SEC.intro;
@@ -135,7 +148,11 @@
 			const sinceKick = this.t - this.lastKickT;
 			const loudEnough = this.hi === null || k > this.hi - 30;
 			const strength = k - this.kickAvg; // どれだけ急に大きくなったか（dB）
-			let hit = !silent && loudEnough && strength > 2.5 && k - prevMin > 3 && sinceKick > 0.2;
+			// ベースの音の切り替わりとキックを見分ける：キックは鳴った瞬間に最近のキックと同じくらい強く跳ね上がるが、
+			// ベースの音は切り替わっても、それより数dB低いところで止まる
+			this.kickPeak = Math.max(k, this.kickPeak - 3 * fdt);
+			const kickLike = k > this.kickPeak - 5;
+			let hit = !silent && loudEnough && kickLike && strength > 2.5 && k - prevMin > 3 && sinceKick > 0.2;
 
 			// 歌の「ぱ」「た」などの破裂音対策：テンポがはっきりしている曲では、
 			// 拍のタイミング（または裏拍）から外れた弱い音は無視する
@@ -150,14 +167,17 @@
 			// キックがしばらく見つからない曲（ピアノ・アコースティック・lo-fiなど）では、
 			// 音全体の立ち上がりで反応する
 			let flux = 0;
-			if (this.prevB) for (let i = 0; i < BINS; i++) flux += Math.max(0, d.b[i] - this.prevB[i]) / 1000;
+			if (this.prevB) for (let i = 0; i < BINS; i++) flux += (FLUX_W[i] * Math.max(0, d.b[i] - this.prevB[i])) / 1000;
+			flux /= FLUX_WSUM;
 			this.prevB = d.b.slice();
 			const fh = this.fluxHist;
 			fh.push(flux);
 			if (fh.length > 3) fh.shift();
 			if (hit) this.lastRealKickT = this.t;
 			const noKick = this.t - this.lastRealKickT > 4;
-			if (!hit && noKick && !silent && flux > this.fluxAvg * 2.2 + 1.2 && flux >= Math.max(...fh) && sinceKick > 0.25) hit = true;
+			// 歌や細かい音の立ち上がりまで拾わないよう、最近の強い立ち上がりの 75%以上あるものだけにする
+			this.fluxPeak = Math.max(flux, this.fluxPeak * Math.exp(-fdt / 3));
+			if (!hit && noKick && !silent && flux > this.fluxAvg * 2.2 + 1.2 && flux >= Math.max(...fh) && flux > this.fluxPeak * 0.75 && sinceKick > 0.3) hit = true;
 			this.fluxAvg = ema(this.fluxAvg, flux, fdt, 0.6);
 
 			if (hit) {
@@ -171,6 +191,8 @@
 				this.onBeat = true;
 				this.lastBeat++;
 				this.kick = 1;
+				// 強さ：最近いちばん強いキックと比べてどのくらいか（キックがない曲の立ち上がりは中くらい）
+				this.kickPower = this.lastRealKickT === this.t ? Math.max(0.35, Math.min(1, 1 - (this.kickPeak - k) / 10)) : 0.7;
 			}
 
 			// --- 曲の展開：その曲の「静かなとき〜盛り上がったとき」の幅の中で、今どのあたりかを見る ---

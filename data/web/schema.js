@@ -35,7 +35,7 @@
 		{ "key": "mirror", "type": "bool", "default": false, "note": "上下対称（バー）" },
 		{ "key": "peaks", "type": "bool", "default": true, "note": "ピークを表示" },
 		{ "key": "bshape", "type": "enum", "values": "|round|square|blocks", "default": "", "note": "バーの形（空＝スタイルに合わせる）" },
-		{ "key": "oshape", "type": "enum", "values": "arcs|bars", "default": "arcs", "note": "周りの形（オービット）" },
+		{ "key": "oshape", "type": "enum", "values": "arcs|bars|line", "default": "arcs", "note": "周りの形（オービット）" },
 		{ "key": "fshape", "type": "enum", "values": "square|blocks|line", "default": "square", "note": "バーの形（フレーム）" },
 		{ "key": "spin", "type": "bool", "default": true, "note": "回転する（オービット）" },
 		{ "key": "orim", "type": "bool", "default": true, "note": "中央の円に光の縁（オービット）" },
