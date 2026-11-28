@@ -398,6 +398,22 @@
 	const real = new AV.RealAudio();
 	let audio = sim;
 	const main = new AV.Renderer($('main'), audio, opts);
+	// 【実験】URL に ?lab を付けたときだけ出す。音の高さごとに反応をならす（フレームのみ）
+	if (new URLSearchParams(location.search).has('lab')) {
+		const box = document.createElement('div');
+		box.style.cssText = 'position:fixed;left:16px;top:66px;z-index:50;background:rgba(20,21,28,.94);border:1.5px solid #6c8cff;border-radius:10px;padding:10px 14px;font-size:13px;color:#e8e9f2;display:grid;gap:8px;min-width:280px';
+		box.innerHTML = '<b style="color:#9fb3ff">実験中の機能</b>' +
+			'<label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="labLevel">音の高さごとに反応をならす（フレーム）</label>' +
+			'<label style="display:flex;gap:8px;align-items:center">効き具合<input type="range" id="labK" min="0" max="1" step="0.05" value="1" style="flex:1"><output id="labKV">1.00</output></label>';
+		document.body.appendChild(box);
+		opts.blevel = false;
+		opts.blevelK = 1;
+		$('labLevel').onchange = (e) => (opts.blevel = e.target.checked);
+		$('labK').oninput = (e) => {
+			opts.blevelK = +e.target.value;
+			$('labKV').textContent = opts.blevelK.toFixed(2);
+		};
+	}
 
 	/* ---------- プラグインとのやりとり ---------- */
 	let hosted = false; // OBSの中で動いているか
