@@ -4,6 +4,7 @@
 #         [-DOUTNAME=index.html] [-DDOWNLOAD_URL=...] [-DADDONS=hanabi.js] -P tools/make-demo.cmake
 #
 # ・ページの中身は panel.html と同じ。モード（data-mode）とバージョン、タイトルだけを書き換える
+#   （デモサイトは、読み込むファイルに「中身ごとに変わる印」も付ける）
 # ・engine.js / realaudio.js / schema.js / img を一緒にコピーする（fonts はコピーしない：
 #   デモサイトは軽い woff、開発用は ttf を、それぞれのフォルダに置いてある）
 # ・ADDONS：engine.js の次に読み込む追加のスクリプト（開発用の新しいスタイルなど。出力フォルダに置いておく）
@@ -38,6 +39,19 @@ endif()
 foreach(a IN LISTS ADDONS)
   string(REPLACE "<script src=\"engine.js\"></script>" "<script src=\"engine.js\"></script>\n<script src=\"${a}\"></script>" H "${H}")
 endforeach()
+
+# デモサイト：読み込むファイルの後ろに「中身ごとに変わる印」（?v=…）を付ける。
+# 中身が変わると印も変わるので、見に来た人のブラウザに古いファイルが残っていても、新しいほうを読み込む
+if(MODE STREQUAL "demo")
+  foreach(f engine.js realaudio.js schema.js)
+    file(MD5 "${SRC}/${f}" sum)
+    string(SUBSTRING "${sum}" 0 8 sum)
+    string(REPLACE "<script src=\"${f}\"></script>" "<script src=\"${f}?v=${sum}\"></script>" H "${H}")
+  endforeach()
+  file(MD5 "${SRC}/img/logo.png" sum)
+  string(SUBSTRING "${sum}" 0 8 sum)
+  string(REPLACE "src=\"img/logo.png\"" "src=\"img/logo.png?v=${sum}\"" H "${H}")
+endif()
 
 file(MAKE_DIRECTORY "${OUT}")
 # 中身が同じなら書き込まない（git に余計な変更を出さない）
