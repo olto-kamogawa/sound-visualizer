@@ -683,7 +683,7 @@
 			const r0 = core + maxR * (o.orim ? 0.085 : 0.04); // 光の縁があるときは、縁のぶん少し離す
 			const lenMax = (maxR * 0.92 - r0) * (0.75 + 0.25 * bo);
 			if (o.oshape === 'arcs') this.arcs(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo);
-			else this.bars(ctx, cx, cy, r0, lenMax, audio, o, st, u, fl, bo, hy, pad);
+			else this.bars(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo, hy, pad);
 
 			// 中央
 			if (o.image && st.imgSrc !== o.image) {
@@ -789,11 +789,12 @@
 		},
 
 		// バー：放射状の線
-		bars(ctx, cx, cy, r0, lenMax, audio, o, st, u, fl, bo, hy, pad) {
+		bars(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo, hy, pad) {
 			const style = o.style;
 			const n = Math.max(16, Math.floor(o.count / 2) * 2);
+			// 低い音に偏った音でも、円の全体がばらけて伸びるように、音の高さごとに反応をならす（フレームと同じ）
 			const half = n / 2,
-				vals = audio.sample(half);
+				vals = levelBands(st, audio.sample(half), dt, 1);
 			const lwBase = Math.max(2, ((Math.PI * 2 * r0) / n) * 0.55);
 			const lw = style === 'cool' ? Math.max(4 * u, lwBase * 0.8) : style === 'pop' ? lwBase * 0.9 : lwBase;
 			// 線の端の丸み（ポップは白フチも）のぶん外側から描き始め、外側も同じだけ短くする
@@ -845,7 +846,7 @@
 			const style = o.style;
 			const sectors = Math.max(16, Math.min(style === 'pop' ? 40 : 72, Math.floor(o.count / (style === 'pop' ? 3 : 2)) * 2));
 			const half = sectors / 2,
-				vals = audio.sample(half);
+				vals = levelBands(st, audio.sample(half), dt, 1);
 			const S = style === 'cool' ? 12 : style === 'pop' ? 6 : 9; // 1本あたりのマスの数
 			const segH = lenMax / S;
 			const gapR = segH * (style === 'cool' ? 0.45 : style === 'pop' ? 0.34 : 0.3);
