@@ -706,7 +706,14 @@
 				ctx.drawImage(st.img, cx + (o.ix || 0) * ir * 2 - iw / 2, cy + (o.iy || 0) * ir * 2 - ih / 2, iw, ih);
 				ctx.restore();
 			};
-			if (style === 'neon') {
+			// 中央を透過：画像がないときは円を塗らず、円の中に重なった光や波もくり抜いて、後ろが見えるようにする
+			const hole = o.ohole && !hasImg;
+			if (hole) {
+				ctx.save();
+				ctx.globalCompositeOperation = 'destination-out';
+				ctx.fill(circle);
+				ctx.restore();
+			} else if (style === 'neon') {
 				ctx.save();
 				ctx.shadowBlur = Math.min(pad * 1.5, (24 + 40 * fl * bo) * o.glow);
 				ctx.shadowColor = rgba(lighten(hexToRgb(o.color1), fl * bo * 0.6), 1);
@@ -726,7 +733,8 @@
 			} else if (style === 'pop') {
 				stickerFill(ctx, circle, rgba(hexToRgb(o.color1), 1), u, 1.6);
 				if (hasImg) drawImage();
-			} else {
+			}
+			if (style === 'cool') {
 				// クール：二重の輪
 				if (hasImg) drawImage();
 				ctx.save();
@@ -1844,6 +1852,7 @@
 		wreact: 'drops', // ウェーブのドラムへの反応：drops（水滴）/ pulse（波動）
 		spin: true,
 		orim: true,
+		ohole: false, // オービットの中央を透過する
 		pline: true,
 		pcolor: '#ffffff',
 		cfill: 'grad', // 色の塗り分け：grad / alt / solid（全スタイル共通）

@@ -75,7 +75,7 @@ static bool is_id(const QString &s)
 	}
 	return true;
 }
-static const char *BOOL_KEYS[] = {"mirror", "peaks", "spin", "orim", "pline", "pshadow", "calm"};
+static const char *BOOL_KEYS[] = {"mirror", "peaks", "spin", "orim", "ohole", "pline", "pshadow", "calm"};
 static const char *COLOR_KEYS[] = {"color1", "color2", "pcolor"};
 /* 「自分の色」：おすすめ配色を選ぶ前に自分で決めていた色。設定画面が戻すために覚えておくだけで、描画には使わない */
 static const char *MINE_KEYS[] = {"ucolor1", "ucolor2"};

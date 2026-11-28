@@ -279,6 +279,8 @@
 					<div class="field" data-for="orbit"><span>周りの形</span><div class="seg full" id="oshape" style="grid-template-columns:1fr 1fr"><button data-v="arcs">ブロック</button><button data-v="bars">バー</button></div></div>
 					<div class="toggle" data-for="orbit"><span>回転する</span><label class="switch"><input type="checkbox" id="spin"><span></span></label></div>
 					<div class="toggle" data-for="orbit"><span>中央の円に光の縁</span><label class="switch"><input type="checkbox" id="orim"><span></span></label></div>
+					<div class="toggle" data-for="orbit"><span>中央を透過する</span><label class="switch"><input type="checkbox" id="ohole"><span></span></label></div>
+					<p class="hint" data-for="orbit">オンにすると中央の円を塗らず、後ろのカメラ映像などが見えます。中央の画像を選んでいるときは画像が優先されます。</p>
 					<div class="toggle" data-for="bars orbit dots"><span>ピークを表示</span><label class="switch"><input type="checkbox" id="peaks"><span></span></label></div>
 					<div class="toggle" data-for="bars"><span>上下対称にする</span><label class="switch"><input type="checkbox" id="mirror"><span></span></label></div>
 					<div class="field" data-for="orbit"><span>中央の画像</span>
@@ -561,7 +563,7 @@
 		minis.push({ r: new AV.Renderer(b.querySelector('canvas'), audio, mo), mo });
 	}
 	function updateMinis() {
-		for (const m of minis) Object.assign(m.mo, { style: opts.style, color1: opts.color1, color2: opts.color2, glow: opts.glow, cfill: opts.cfill, pline: opts.pline, pcolor: opts.pcolor, pshadow: opts.pshadow, orim: opts.orim, spin: opts.spin, oshape: opts.oshape, fshape: opts.fshape, bshape: opts.bshape, layers: opts.layers, wreact: opts.wreact, calm: opts.calm });
+		for (const m of minis) Object.assign(m.mo, { style: opts.style, color1: opts.color1, color2: opts.color2, glow: opts.glow, cfill: opts.cfill, pline: opts.pline, pcolor: opts.pcolor, pshadow: opts.pshadow, orim: opts.orim, ohole: opts.ohole, spin: opts.spin, oshape: opts.oshape, fshape: opts.fshape, bshape: opts.bshape, layers: opts.layers, wreact: opts.wreact, calm: opts.calm });
 	}
 
 	/* 配色 */
@@ -685,7 +687,7 @@
 
 	/* 入力 → 設定 */
 	for (const k of ['intensity', 'smooth', 'glow', 'count', 'drop', 'layers', 'gain']) $(k).oninput = (e) => set({ [k]: parseFloat(e.target.value) });
-	for (const k of ['mirror', 'peaks', 'spin', 'orim', 'pline', 'pshadow', 'calm']) $(k).onchange = (e) => set({ [k]: e.target.checked });
+	for (const k of ['mirror', 'peaks', 'spin', 'orim', 'ohole', 'pline', 'pshadow', 'calm']) $(k).onchange = (e) => set({ [k]: e.target.checked });
 	let lastSplit = 'grad';
 	$('csplit').onchange = (e) => set({ cfill: e.target.checked ? lastSplit : 'solid' });
 	document.querySelectorAll('#cfill button').forEach((b) => (b.onclick = () => {
@@ -885,7 +887,7 @@
 		on('#quality button', (b) => b.dataset.q === opts.quality);
 		on('.edge-sw', (b) => b.dataset.c.toLowerCase() === String(opts.pcolor).toLowerCase());
 		on('.size-btn', (b) => b.dataset.size === opts.width + 'x' + opts.height);
-		for (const k of ['mirror', 'peaks', 'spin', 'orim', 'pline', 'pshadow', 'calm']) $(k).checked = !!opts[k];
+		for (const k of ['mirror', 'peaks', 'spin', 'orim', 'ohole', 'pline', 'pshadow', 'calm']) $(k).checked = !!opts[k];
 		if (opts.cfill !== 'solid') lastSplit = opts.cfill;
 		$('csplit').checked = opts.cfill !== 'solid';
 		$('cfillField').classList.toggle('hidden', opts.cfill === 'solid');

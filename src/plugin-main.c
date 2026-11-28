@@ -394,7 +394,7 @@ static char *build_settings_json(obs_data_t *s)
 	for (size_t i = 0; i < sizeof(ints) / sizeof(ints[0]); i++)
 		obs_data_set_int(o, ints[i], obs_data_get_int(s, ints[i]));
 
-	static const char *bools[] = {"mirror", "peaks", "spin", "orim", "pline", "pshadow", "calm"};
+	static const char *bools[] = {"mirror", "peaks", "spin", "orim", "ohole", "pline", "pshadow", "calm"};
 	for (size_t i = 0; i < sizeof(bools) / sizeof(bools[0]); i++)
 		obs_data_set_bool(o, bools[i], obs_data_get_bool(s, bools[i]));
 
