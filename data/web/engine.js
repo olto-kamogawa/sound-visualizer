@@ -1,5 +1,5 @@
 /*
- * Audio Visualizer プロトタイプ - 描画エンジン
+ * Sound Visualizer 描画エンジン
  * ・SimAudio: 本物の音の代わりに「曲っぽい」スペクトラムを作る（展開つき）
  * ・THEMES:   テーマごとの描画処理
  * 製品版では SimAudio の代わりに、プラグインから届く数値を使う。
@@ -1828,56 +1828,51 @@
 
 	/* ---------- 設定 ---------- */
 
-	const DEFAULTS = {
-		style: 'neon',
-		theme: 'bars',
-		color1: '#4ac0ff',
-		color2: '#ff6ec7',
-		intensity: 1.0,
-		count: 64,
-		glow: 0.7,
-		smooth: 0.4,
-		drop: 0.7,
-		mirror: false,
-		peaks: true, // ピーク（一番上の飛び出す印）の表示
-		bshape: '', // バーの形：'' ならスタイルに合わせる / round / square / blocks
-		oshape: 'arcs',
-		fshape: 'square',
-		faspect: 'fill',
-		calm: false, // 点滅をおさえる（全部の形）
-		izoom: 1, // 中央の画像の拡大率
-		ix: 0, // 中央の画像の位置（円の直径に対する割合）
-		iy: 0,
-		layers: 3,
-		wreact: 'drops', // ウェーブのドラムへの反応：drops（水滴）/ pulse（波動）
-		spin: true,
-		orim: true,
-		ohole: false, // オービットの中央を透過する
-		pline: true,
-		pcolor: '#ffffff',
-		cfill: 'grad', // 色の塗り分け：grad / alt / solid（全スタイル共通）
-		pshadow: false,
-		quality: 'mid',
-		image: '',
-	};
+	// 設定項目の一覧は schema.js（唯一の定義）。engine.js より先に読み込むこと
+	const SCHEMA = global.AV_SCHEMA || [];
+	if (!SCHEMA.length) console.error('[Sound Visualizer] schema.js が読み込まれていません');
+	const SCHEMA_BY_KEY = Object.fromEntries(SCHEMA.map((k) => [k.key, k]));
+	const enumValues = (k) => String(k.values || '').split('|');
+	// 描画に使う設定の初期値（page: false の項目は含めない）
+	const DEFAULTS = Object.fromEntries(SCHEMA.filter((k) => k.page !== false).map((k) => [k.key, k.default]));
+	// 設定画面などで使う、全項目の初期値
+	const ALL_DEFAULTS = Object.fromEntries(SCHEMA.map((k) => [k.key, k.default]));
 	const LEGACY = { neon: 'bars', aurora: 'wave', spark: 'bars' };
 
 	// 古い設定や不正な値を直す
+	// スタイルで選べる形（スタイルに themes の指定があればそれだけ。なければ、スタイルを限らない形すべて）
+	function allowedThemes(style) {
+		const st = STYLES[style];
+		if (st && st.themes) return st.themes.filter((k) => THEMES[k]);
+		return Object.keys(THEMES).filter((k) => !THEMES[k].styles);
+	}
+
+	// 古い設定や不正な値を直す（型・範囲・選べる値は schema.js の一覧で確かめる）
 	function normalize(o) {
 		if (LEGACY[o.theme]) o.theme = LEGACY[o.theme];
-		if (!THEMES[o.theme]) o.theme = DEFAULTS.theme;
-		if (!STYLES[o.style]) o.style = DEFAULTS.style;
-		if (o.oshape !== 'bars' && o.oshape !== 'arcs') o.oshape = DEFAULTS.oshape;
-		if (!['', 'round', 'square', 'blocks'].includes(o.bshape)) o.bshape = '';
-		if (!['square', 'blocks', 'line'].includes(o.fshape)) o.fshape = DEFAULTS.fshape; // 丸バーは廃止 → 角バーに
-		if (o.wreact !== 'drops' && o.wreact !== 'pulse') o.wreact = 'drops';
-		o.faspect = 'fill'; // 枠の比率の設定はなくした（フレームは常にソースの大きさいっぱい）
-		o.calm = !!o.calm;
-		o.izoom = Math.max(1, Math.min(5, Number(o.izoom) || 1));
-		o.ix = Math.max(-2, Math.min(2, Number(o.ix) || 0));
-		o.iy = Math.max(-2, Math.min(2, Number(o.iy) || 0));
 		if (o.cfill === undefined && o.pfill) o.cfill = o.pfill; // 以前の「ポップの塗り方」を引き継ぐ
-		if (!['grad', 'solid', 'alt'].includes(o.cfill)) o.cfill = DEFAULTS.cfill;
+		for (const k of SCHEMA) {
+			if (k.page === false) continue;
+			const v = o[k.key];
+			if (k.type === 'enum') {
+				if (!enumValues(k).includes(v)) o[k.key] = k.default;
+			} else if (k.type === 'number' || k.type === 'int') {
+				let x = Number(v);
+				if (v === '' || v === null || !isFinite(x)) x = k.default;
+				x = Math.max(k.min, Math.min(k.max, x));
+				o[k.key] = k.type === 'int' ? Math.round(x) : x;
+			} else if (k.type === 'bool') {
+				o[k.key] = typeof v === 'boolean' ? v : v === undefined ? k.default : !!v;
+			} else if (k.type === 'color') {
+				if (!/^#[0-9a-f]{6}$/i.test(String(v || ''))) o[k.key] = k.default;
+			} else if (typeof v !== 'string') {
+				o[k.key] = k.default;
+			}
+		}
+		if (!STYLES[o.style]) o.style = DEFAULTS.style;
+		if (!THEMES[o.theme]) o.theme = DEFAULTS.theme;
+		const allowed = allowedThemes(o.style);
+		if (!allowed.includes(o.theme)) o.theme = allowed[0] || DEFAULTS.theme;
 		return o;
 	}
 
@@ -1941,5 +1936,7 @@
 		}
 	}
 
-	global.AV = { SimAudio, THEMES, STYLES, DEFAULTS, Renderer, parseParams, normalize, SECTIONS, barShape };
+	// lib：追加のスタイル・形（開発用の試作など）が使う共通の道具
+	const lib = { rgba, hexToRgb, lighten, boost, hype, updateFlash };
+	global.AV = { SimAudio, THEMES, STYLES, DEFAULTS, ALL_DEFAULTS, SCHEMA, SCHEMA_BY_KEY, Renderer, parseParams, normalize, allowedThemes, SECTIONS, barShape, lib };
 })(window);

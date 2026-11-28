@@ -36,7 +36,19 @@ endif()
 
 target_sources(
   ${CMAKE_PROJECT_NAME}
-  PRIVATE src/plugin-main.c src/settings-window.cpp src/settings-window.h src/browser-panel.hpp
+  PRIVATE src/plugin-main.c src/schema.c src/schema.h src/settings-window.cpp src/settings-window.h src/browser-panel.hpp
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+
+# ブラウザ版デモ（docs/）は、設定画面（data/web/panel.html）から作る。ビルドのたびに最新にする
+# ダウンロードボタンの行き先は、ここで変える
+set(SV_DOWNLOAD_URL "https://github.com/olto-kamogawa/sound-visualizer/releases")
+add_custom_target(
+  demo-site ALL
+  COMMAND
+    ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/data/web -DOUT=${CMAKE_CURRENT_SOURCE_DIR}/docs -DMODE=demo
+    -DVERSION=${CMAKE_PROJECT_VERSION} -DDOWNLOAD_URL=${SV_DOWNLOAD_URL} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/make-demo.cmake
+  COMMENT "ブラウザ版デモ（docs/）を設定画面から作る"
+  VERBATIM
+)

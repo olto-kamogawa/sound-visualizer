@@ -1,0 +1,56 @@
+# 設定画面（data/web/panel.html）から、ブラウザ版デモ（docs/）や開発用ページを作る
+#
+#   cmake -DSRC=<data/web> -DOUT=<出力フォルダ> -DMODE=demo|dev -DVERSION=1.1.0
+#         [-DOUTNAME=index.html] [-DDOWNLOAD_URL=...] [-DADDONS=hanabi.js] -P tools/make-demo.cmake
+#
+# ・ページの中身は panel.html と同じ。モード（data-mode）とバージョン、タイトルだけを書き換える
+# ・engine.js / realaudio.js / schema.js / img を一緒にコピーする（fonts はコピーしない：
+#   デモサイトは軽い woff、開発用は ttf を、それぞれのフォルダに置いてある）
+# ・ADDONS：engine.js の次に読み込む追加のスクリプト（開発用の新しいスタイルなど。出力フォルダに置いておく）
+cmake_minimum_required(VERSION 3.20)
+
+foreach(v SRC OUT MODE VERSION)
+  if(NOT DEFINED ${v})
+    message(FATAL_ERROR "make-demo: ${v} を指定してください")
+  endif()
+endforeach()
+if(NOT DEFINED OUTNAME)
+  set(OUTNAME "index.html")
+endif()
+
+file(READ "${SRC}/panel.html" H)
+string(REPLACE "data-mode=\"obs\"" "data-mode=\"${MODE}\"" H "${H}")
+string(REPLACE "data-version=\"\"" "data-version=\"${VERSION}\"" H "${H}")
+
+if(MODE STREQUAL "demo")
+  string(REPLACE "<title>Sound Visualizer の設定</title>"
+    "<title>Sound Visualizer ブラウザ版デモ</title>\n<meta name=\"description\" content=\"OBS Studio 用オーディオビジュアライザー Sound Visualizer を、ブラウザでそのまま試せるデモです。\">"
+    H "${H}")
+  # デモサイトのフォントは、使う文字だけにした軽い woff（docs/fonts に置いてある）
+  string(REPLACE ".ttf\") format(\"truetype\")" ".woff\") format(\"woff\")" H "${H}")
+  if(DEFINED DOWNLOAD_URL)
+    string(REPLACE "href=\"#download\"" "href=\"${DOWNLOAD_URL}\"" H "${H}")
+  endif()
+elseif(MODE STREQUAL "dev")
+  string(REPLACE "<title>Sound Visualizer の設定</title>" "<title>Sound Visualizer 開発用プロトタイプ</title>" H "${H}")
+endif()
+
+foreach(a IN LISTS ADDONS)
+  string(REPLACE "<script src=\"engine.js\"></script>" "<script src=\"engine.js\"></script>\n<script src=\"${a}\"></script>" H "${H}")
+endforeach()
+
+file(MAKE_DIRECTORY "${OUT}")
+# 中身が同じなら書き込まない（git に余計な変更を出さない）
+set(old "")
+if(EXISTS "${OUT}/${OUTNAME}")
+  file(READ "${OUT}/${OUTNAME}" old)
+endif()
+if(NOT old STREQUAL H)
+  file(WRITE "${OUT}/${OUTNAME}" "${H}")
+  message(STATUS "make-demo: ${OUT}/${OUTNAME} を更新しました（${MODE}）")
+endif()
+foreach(f engine.js realaudio.js schema.js)
+  configure_file("${SRC}/${f}" "${OUT}/${f}" COPYONLY)
+endforeach()
+file(MAKE_DIRECTORY "${OUT}/img")
+configure_file("${SRC}/img/logo.png" "${OUT}/img/logo.png" COPYONLY)

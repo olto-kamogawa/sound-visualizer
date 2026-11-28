@@ -35,35 +35,15 @@
 #include "browser-panel.hpp"
 #include "plugin-support.h"
 #include "settings-window.h"
+#include "schema.h"
 
-/* ---------- 設定項目の決まり（ここに無い項目・範囲外の値は受け付けない） ---------- */
+/* ---------- 設定項目の決まり ----------
+ * 受け付ける項目・型・範囲は data/web/schema.js の一覧（schema.h）で決まる。
+ * 一覧に無い項目・範囲外の値は受け付けない。
+ * スタイルと形（id）は、今後のアップデートで増やせるよう、名前の形（英小文字・数字・-・_ の32文字以内）だけを確認する。
+ * 知らない名前が来ても、描画側（engine.js）が既定のスタイル・形に戻すので安全 */
+static const char *IMAGE_EXTS[] = {"png", "jpg", "jpeg", "gif", "webp"};
 
-struct EnumKey {
-	const char *key;
-	std::set<std::string> values;
-};
-static const EnumKey ENUM_KEYS[] = {
-	{"cfill", {"grad", "alt", "solid"}},
-	{"bshape", {"", "round", "square", "blocks"}},
-	{"oshape", {"arcs", "bars"}},
-	{"fshape", {"square", "blocks", "line"}},
-	{"quality", {"low", "mid", "high"}},
-	{"wreact", {"drops", "pulse"}},
-};
-struct NumKey {
-	const char *key;
-	double lo, hi;
-	bool integer;
-};
-static const NumKey NUM_KEYS[] = {
-	{"intensity", 0.4, 2.0, false}, {"smooth", 0.0, 1.0, false}, {"drop", 0.0, 1.0, false},
-	{"glow", 0.0, 1.0, false},      {"gain", 0.3, 3.0, false},   {"izoom", 1.0, 5.0, false},
-	{"ix", -2.0, 2.0, false},       {"iy", -2.0, 2.0, false},    {"count", 8, 128, true},
-	{"layers", 1, 5, true},         {"width", 16, 7680, true},   {"height", 16, 4320, true},
-};
-/* スタイルと形は、今後のアップデートで増やせるよう、名前の形（英小文字・数字・-・_ の32文字以内）だけを確認する。
-   知らない名前が来ても、描画側（engine.js）が既定のスタイル・形に戻すので安全 */
-static const char *ID_KEYS[] = {"style", "theme"};
 static bool is_id(const QString &s)
 {
 	if (s.isEmpty() || s.size() > 32)
@@ -75,30 +55,12 @@ static bool is_id(const QString &s)
 	}
 	return true;
 }
-static const char *BOOL_KEYS[] = {"mirror", "peaks", "spin", "orim", "ohole", "pline", "pshadow", "calm"};
-static const char *COLOR_KEYS[] = {"color1", "color2", "pcolor"};
-/* 「自分の色」：おすすめ配色を選ぶ前に自分で決めていた色。設定画面が戻すために覚えておくだけで、描画には使わない */
-static const char *MINE_KEYS[] = {"ucolor1", "ucolor2"};
-static const char *IMAGE_EXTS[] = {"png", "jpg", "jpeg", "gif", "webp"};
-
-/* "#rrggbb" → OBSの色（0xAABBGGRR）。形が違えば false */
-static bool parse_hex_color(const QString &s, long long *out)
-{
-	if (s.size() != 7 || s.at(0) != QLatin1Char('#'))
-		return false;
-	bool ok = false;
-	uint32_t rgb = s.mid(1).toUInt(&ok, 16);
-	if (!ok)
-		return false;
-	uint32_t r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
-	*out = (long long)(0xFF000000u | (b << 16) | (g << 8) | r);
-	return true;
-}
 
 static QString to_hex_color(long long c)
 {
-	uint32_t v = (uint32_t)c;
-	return QString::asprintf("#%02x%02x%02x", v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff);
+	char hex[8];
+	av_color_hex(c, hex);
+	return QString::fromUtf8(hex);
 }
 
 static bool is_image_file(const QString &path)
@@ -248,21 +210,29 @@ private:
 	{
 		obs_data_t *s = obs_source_get_settings(src);
 		QJsonObject o;
-		for (const auto &k : ENUM_KEYS)
-			o[k.key] = QString::fromUtf8(obs_data_get_string(s, k.key));
-		for (const char *k : ID_KEYS)
-			o[k] = QString::fromUtf8(obs_data_get_string(s, k));
-		for (const auto &k : NUM_KEYS)
-			o[k.key] = k.integer ? QJsonValue((qint64)obs_data_get_int(s, k.key))
-					     : QJsonValue(obs_data_get_double(s, k.key));
-		for (const char *k : BOOL_KEYS)
-			o[k] = obs_data_get_bool(s, k);
-		for (const char *k : COLOR_KEYS)
-			o[k] = to_hex_color(obs_data_get_int(s, k));
-		for (const char *k : MINE_KEYS) /* まだ一度も自分で選んでいなければ空 */
-			o[k] = obs_data_has_user_value(s, k) ? to_hex_color(obs_data_get_int(s, k)) : QString();
-		o["image"] = QString::fromUtf8(obs_data_get_string(s, "image"));
-		o["audio_source"] = QString::fromUtf8(obs_data_get_string(s, "audio_source"));
+		for (size_t i = 0; i < av_schema_count(); i++) {
+			const struct av_key *k = av_schema_at(i);
+			switch (k->type) {
+			case AV_NUMBER:
+				o[k->key] = obs_data_get_double(s, k->key);
+				break;
+			case AV_INT:
+				o[k->key] = (qint64)obs_data_get_int(s, k->key);
+				break;
+			case AV_BOOL:
+				o[k->key] = obs_data_get_bool(s, k->key);
+				break;
+			case AV_COLOR:
+				/* 「自分の色」のように、まだ一度も決めていない色は空 */
+				o[k->key] = (k->optional && !obs_data_has_user_value(s, k->key))
+						    ? QString()
+						    : to_hex_color(obs_data_get_int(s, k->key));
+				break;
+			default:
+				o[k->key] = QString::fromUtf8(obs_data_get_string(s, k->key));
+				break;
+			}
+		}
 		obs_data_release(s);
 		return o;
 	}
@@ -402,69 +372,73 @@ private:
 		obs_data_t *d = obs_data_create();
 		int n = 0;
 
-		for (const auto &k : ENUM_KEYS) {
-			if (!v.contains(k.key) || !v[k.key].isString())
+		for (size_t i = 0; i < av_schema_count(); i++) {
+			const struct av_key *k = av_schema_at(i);
+			if (!v.contains(k->key))
 				continue;
-			const std::string s = v[k.key].toString().toStdString();
-			if (k.values.count(s)) {
-				obs_data_set_string(d, k.key, s.c_str());
-				n++;
+			const QJsonValue x = v[k->key];
+			switch (k->type) {
+			case AV_ID:
+				if (x.isString() && is_id(x.toString())) {
+					obs_data_set_string(d, k->key, x.toString().toUtf8().constData());
+					n++;
+				}
+				break;
+			case AV_ENUM:
+				if (x.isString()) {
+					const QByteArray s = x.toString().toUtf8();
+					for (size_t j = 0; j < k->nvalues; j++)
+						if (s == k->values[j]) {
+							obs_data_set_string(d, k->key, s.constData());
+							n++;
+							break;
+						}
+				}
+				break;
+			case AV_NUMBER:
+			case AV_INT:
+				if (x.isDouble() && std::isfinite(x.toDouble())) {
+					const double c = std::fmin(std::fmax(x.toDouble(), k->min), k->max);
+					if (k->type == AV_INT)
+						obs_data_set_int(d, k->key, (long long)std::llround(c));
+					else
+						obs_data_set_double(d, k->key, c);
+					n++;
+				}
+				break;
+			case AV_BOOL:
+				if (x.isBool()) {
+					obs_data_set_bool(d, k->key, x.toBool());
+					n++;
+				}
+				break;
+			case AV_COLOR: {
+				long long c;
+				if (x.isString() && av_parse_hex_color(x.toString().toUtf8().constData(), &c)) {
+					obs_data_set_int(d, k->key, c);
+					n++;
+				}
+				break;
 			}
-		}
-		for (const char *k : ID_KEYS) {
-			if (v.contains(k) && v[k].isString() && is_id(v[k].toString())) {
-				obs_data_set_string(d, k, v[k].toString().toUtf8().constData());
-				n++;
+			case AV_IMAGE:
+				if (x.isString() && (x.toString().isEmpty() || is_image_file(x.toString()))) {
+					obs_data_set_string(d, k->key, x.toString().toUtf8().constData());
+					n++;
+				}
+				break;
+			case AV_SOURCE:
+				/* 実在する音声ソース（自分自身は除く）か、空だけ */
+				if (x.isString()) {
+					const QByteArray name = x.toString().toUtf8();
+					obs_source_t *a = name.isEmpty() ? nullptr : obs_get_source_by_name(name.constData());
+					if (name.isEmpty() || (a && a != src)) {
+						obs_data_set_string(d, k->key, name.constData());
+						n++;
+					}
+					obs_source_release(a);
+				}
+				break;
 			}
-		}
-		for (const auto &k : NUM_KEYS) {
-			if (!v.contains(k.key) || !v[k.key].isDouble())
-				continue;
-			double x = v[k.key].toDouble();
-			if (!std::isfinite(x))
-				continue;
-			x = std::fmin(std::fmax(x, k.lo), k.hi);
-			if (k.integer)
-				obs_data_set_int(d, k.key, (long long)std::llround(x));
-			else
-				obs_data_set_double(d, k.key, x);
-			n++;
-		}
-		for (const char *k : BOOL_KEYS) {
-			if (v.contains(k) && v[k].isBool()) {
-				obs_data_set_bool(d, k, v[k].toBool());
-				n++;
-			}
-		}
-		for (const char *k : COLOR_KEYS) {
-			long long c;
-			if (v.contains(k) && v[k].isString() && parse_hex_color(v[k].toString(), &c)) {
-				obs_data_set_int(d, k, c);
-				n++;
-			}
-		}
-		for (const char *k : MINE_KEYS) {
-			long long c;
-			if (v.contains(k) && v[k].isString() && parse_hex_color(v[k].toString(), &c)) {
-				obs_data_set_int(d, k, c);
-				n++;
-			}
-		}
-		if (v.contains("image") && v["image"].isString()) {
-			const QString p = v["image"].toString();
-			if (p.isEmpty() || is_image_file(p)) {
-				obs_data_set_string(d, "image", p.toUtf8().constData());
-				n++;
-			}
-		}
-		if (v.contains("audio_source") && v["audio_source"].isString()) {
-			const QByteArray name = v["audio_source"].toString().toUtf8();
-			obs_source_t *a = name.isEmpty() ? nullptr : obs_get_source_by_name(name.constData());
-			if (name.isEmpty() || (a && a != src)) {
-				obs_data_set_string(d, "audio_source", name.constData());
-				n++;
-			}
-			obs_source_release(a);
 		}
 
 		if (n)

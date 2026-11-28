@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-mode="demo" data-version="1.1.0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
 <meta name="description" content="OBS Studio 用オーディオビジュアライザー Sound Visualizer を、ブラウザでそのまま試せるデモです。">
 <style>
 	/* UIのフォント：Zen Kaku Gothic New（SIL Open Font License 1.1。同梱・再配布可、OFL.txt を一緒に入れる）
-	   PCに入っていればそれを使い、なければ fonts フォルダの同梱ファイルを使う */
+	   PCに入っていればそれを使い、なければ fonts フォルダの同梱ファイルを使う（デモサイトは、作るときに軽い woff に置き換える） */
 	@font-face { font-family: "AV UI"; font-weight: 400; src: local("Zen Kaku Gothic New Regular"), local("ZenKakuGothicNew-Regular"), url("fonts/ZenKakuGothicNew-Regular.woff") format("woff"); }
 	@font-face { font-family: "AV UI"; font-weight: 500; src: local("Zen Kaku Gothic New Medium"), local("ZenKakuGothicNew-Medium"), url("fonts/ZenKakuGothicNew-Medium.woff") format("woff"); }
 	@font-face { font-family: "AV UI"; font-weight: 600 900; src: local("Zen Kaku Gothic New Bold"), local("ZenKakuGothicNew-Bold"), url("fonts/ZenKakuGothicNew-Bold.woff") format("woff"); }
@@ -113,11 +113,16 @@
 		-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 		mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 		filter: drop-shadow(0 0 3px rgba(255,255,255,.8)); }
-	.colors { display: flex; gap: 10px; }
+	.colors { display: flex; gap: 10px; flex-wrap: wrap; }
+	.colors .color { min-width: 190px; } /* 狭いときは縦に並べる（HEXの入力欄が切れないように） */
 	.color { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
 	.color input[type=color] { width: 26px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
-	.color span { color: var(--muted); font-size: 11px; }
-	.color code { margin-left: auto; font-size: 11px; }
+	.color span { color: var(--muted); font-size: 11px; white-space: nowrap; }
+	/* HEX（#rrggbb）を直接入力する欄。ふだんは文字だけ、触ると入力欄に見える */
+	.color .hex { margin-left: auto; width: 66px; min-width: 0; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .02em; text-transform: uppercase; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 5px; padding: 3px 4px; text-align: right; }
+	.color .hex:hover { border-color: var(--line); }
+	.color .hex:focus { border-color: var(--accent); background: var(--panel); outline: none; }
+	.color .hex.bad { border-color: #ff6464; }
 
 	.row { display: grid; grid-template-columns: 96px 1fr 40px; align-items: center; gap: 8px; margin: 9px 0; }
 	.row label { color: #cfd0da; }
@@ -179,6 +184,7 @@
 	.about-logo { height: 16px; width: auto; display: block; margin: 2px 0 10px; }
 	.about-ver { margin: 0; color: var(--muted); font-size: 12px; }
 	.about-copy { margin: 4px 0 6px; font-size: 12.5px; }
+	/* ブラウザ版デモ・開発用だけで使う部品 */
 	.demo-tag { font-size: 11px; font-weight: 700; color: #ffd79a; background: rgba(255,179,71,.14); border: 1px solid rgba(255,179,71,.45); border-radius: 999px; padding: 3px 10px; }
 	#player { height: 30px; max-width: 280px; }
 	.dl { margin-left: auto; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; padding: 7px 14px; border-radius: 8px; }
@@ -191,17 +197,17 @@
 <div class="app">
 	<header>
 		<img class="logo" src="img/logo.png" alt="Sound Visualizer">
-		<label class="hfield hidden">編集中
+		<label class="hfield" id="targetField">編集中
 			<select id="target"></select>
 		</label>
-		<span class="demo-tag">ブラウザ版デモ</span>
+		<span class="demo-tag hidden" id="demoTag"></span>
 		<label class="hfield">音声
 			<select id="audioSrc"></select>
 			<span class="meter" title="音が届いているか"><i id="meter"></i></span>
 		</label>
 		<audio id="player" class="hidden" controls loop></audio>
 		<input type="file" id="musicFile" accept="audio/*" hidden>
-		<a class="dl" href="https://github.com/olto-kamogawa/sound-visualizer/releases" target="_blank" rel="noopener">ダウンロード</a>
+		<a class="dl hidden" id="dlLink" href="https://github.com/olto-kamogawa/sound-visualizer/releases" target="_blank" rel="noopener">ダウンロード</a>
 	</header>
 
 	<div class="stage-wrap">
@@ -261,6 +267,7 @@
 					<h2>形</h2>
 					<div class="themes" id="themes"></div>
 					<p class="theme-desc" id="themeDesc"></p>
+					<p class="hint hidden" id="themeHint"></p>
 				</section>
 				<section class="group">
 					<h2>大きさ</h2>
@@ -305,8 +312,8 @@
 					<h2>自分で選ぶ</h2>
 					<div class="palettes mine-row"><div class="pal-wrap"><button class="pal empty" id="minePal" title="自分の色"></button><span class="pal-label">自分の色</span></div></div>
 					<div class="colors">
-						<label class="color"><input type="color" id="color1"><span>メインカラー</span><code id="c1v"></code></label>
-						<label class="color"><input type="color" id="color2"><span>サブカラー</span><code id="c2v"></code></label>
+						<label class="color"><input type="color" id="color1"><span>メインカラー</span><input class="hex" id="c1v" maxlength="7" spellcheck="false" autocomplete="off" title="色のコード（例：#4AC0FF）を直接入力できます"></label>
+						<label class="color"><input type="color" id="color2"><span>サブカラー</span><input class="hex" id="c2v" maxlength="7" spellcheck="false" autocomplete="off" title="色のコード（例：#FF6EC7）を直接入力できます"></label>
 					</div>
 					<div class="toggle" style="margin-top:12px"><span>サブカラーを使用する</span><label class="switch"><input type="checkbox" id="csplit"><span></span></label></div>
 					<div class="field" id="cfillField"><span>塗り分け方</span><div class="seg full" id="cfill" style="grid-template-columns:1fr 1fr"><button data-v="grad">グラデーション</button><button data-v="alt">交互</button></div></div>
@@ -352,7 +359,7 @@
 				<section class="group about">
 					<h2>このソフトについて</h2>
 					<img class="about-logo" src="img/logo.png" alt="Sound Visualizer">
-					<p class="about-ver" id="aboutVer">バージョン 1.1.0</p>
+					<p class="about-ver" id="aboutVer"></p>
 					<p class="about-copy">© 2026 OLTO KAMOGAWA</p>
 					<p class="hint">OBS Studio 用の非公式プラグインです。</p>
 					<div class="hint credits"><span>license</span><span>：GNU General Public License v2 以降</span><span>font</span><span>：Zen Kaku Gothic New（SIL Open Font License 1.1）</span><span></span><span>：Normaline by Kei Kawakami</span></div>
@@ -375,6 +382,7 @@
 </div>
 
 
+<script src="schema.js"></script>
 <script src="engine.js"></script>
 <script src="realaudio.js"></script>
 <script>
@@ -390,10 +398,23 @@
 	const $ = (id) => document.getElementById(id);
 	const palettes = () => AV.STYLES[opts.style].palettes;
 
-	// プラグインに送る設定の項目（エンジンの項目＋プラグイン側の項目）
-	const EXTRA = { gain: 1, width: 1920, height: 1080, audio_source: '', ucolor1: '', ucolor2: '' }; // ucolor＝おすすめ配色を選ぶ前に自分で決めていた色
-	const HOST_KEYS = Object.keys(AV.DEFAULTS).filter((k) => k !== 'faspect').concat(Object.keys(EXTRA));
-	const opts = AV.normalize(Object.assign({}, AV.DEFAULTS, EXTRA));
+	// どこで動いているか：obs（OBSの設定画面）/ demo（ブラウザ版デモ）/ dev（開発用プロトタイプ）
+	// デモサイトと開発用ページは、このファイルから作る（tools/make-demo.cmake）
+	const MODE = document.documentElement.dataset.mode || 'obs';
+	const DEMO = MODE !== 'obs';
+	if (DEMO) {
+		$('targetField').classList.add('hidden');
+		$('demoTag').textContent = MODE === 'dev' ? '開発用' : 'ブラウザ版デモ';
+		$('demoTag').classList.remove('hidden');
+		$('dlLink').classList.toggle('hidden', MODE !== 'demo');
+	}
+
+	// プラグインに送る設定の項目は schema.js の一覧すべて（描画に使わない、ソースの大きさ・音声ソース・自分の色も含む）
+	const HOST_KEYS = AV.SCHEMA.map((k) => k.key);
+	const opts = AV.normalize(Object.assign({}, AV.ALL_DEFAULTS));
+	// 一覧の型から、スイッチ（オン・オフ）とスライダーをつなぐ（画面にある項目だけ）
+	const BOOL_IDS = AV.SCHEMA.filter((k) => k.type === 'bool' && $(k.key)).map((k) => k.key);
+	const RANGE_IDS = AV.SCHEMA.filter((k) => (k.type === 'number' || k.type === 'int') && $(k.key) && $(k.key).type === 'range').map((k) => k.key);
 	let imagePath = ''; // 中央の画像の実際のパス（OBSに送る値）。opts.image はプレビュー用のアドレス
 
 	const sim = new AV.SimAudio();
@@ -407,6 +428,7 @@
 	let seq = 0;
 	const outbox = [];
 	function send(msg) {
+		if (DEMO) return; // デモ・開発用はOBSにつながない
 		// 同じソースへの設定変更は1通にまとめる（スライダーを動かしている間に大量に送らない）
 		const last = outbox[outbox.length - 1];
 		if (msg.t === 'set' && last && last.t === 'set' && last.id === msg.id) Object.assign(last.v, msg.v);
@@ -512,7 +534,10 @@
 	function startMock() {
 		if (hosted) return;
 		$('live').classList.add('mock');
-		$('liveText').textContent = 'ブラウザ版デモ：OBSでは、選んだ音声ソースの音で同じように動きます';
+		$('liveText').textContent =
+			MODE === 'demo' ? 'ブラウザ版デモ：OBSでは、選んだ音声ソースの音で同じように動きます'
+			: MODE === 'dev' ? '開発用プロトタイプ（新しいスタイルの試作用）'
+			: '試作モード（OBSにはつながっていません）';
 		let saved = {};
 		try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) {}
 		Object.assign(opts, saved, { image: '' });
@@ -523,8 +548,14 @@
 		updateMinis();
 		sync();
 	}
-	// ブラウザ版デモ：OBSにはつながないので、画面ができたらすぐ試作モード＋デモ用の音で始める
-	setTimeout(startMock, 0);
+	// バージョン（デモ・開発用はページに書き込まれた番号。OBSではプラグインから届く）
+	if (document.documentElement.dataset.version) $('aboutVer').textContent = 'バージョン ' + document.documentElement.dataset.version;
+	if (DEMO) {
+		setTimeout(startMock, 0); // デモ・開発用：OBSにはつながないので、すぐ試作モード＋デモ用の音で始める
+	} else {
+		send({ t: 'hello' });
+		setTimeout(startMock, 1200); // プラグインから返事がなければ試作モード
+	}
 
 	/* ---------- 画面の組み立て ---------- */
 
@@ -562,8 +593,10 @@
 		const mo = Object.assign({}, opts, { theme: key, quality: 'low', count: 24, image: '' });
 		minis.push({ r: new AV.Renderer(b.querySelector('canvas'), audio, mo), mo });
 	}
+	// 形のカードの見本：形・細かさ・本数・画像だけはカードごとに固定し、ほかの設定はすべて今の設定を写す
+	const MINI_FIXED = ['theme', 'quality', 'count', 'image'];
 	function updateMinis() {
-		for (const m of minis) Object.assign(m.mo, { style: opts.style, color1: opts.color1, color2: opts.color2, glow: opts.glow, cfill: opts.cfill, pline: opts.pline, pcolor: opts.pcolor, pshadow: opts.pshadow, orim: opts.orim, ohole: opts.ohole, spin: opts.spin, oshape: opts.oshape, fshape: opts.fshape, bshape: opts.bshape, layers: opts.layers, wreact: opts.wreact, calm: opts.calm });
+		for (const m of minis) for (const k of Object.keys(opts)) if (!MINI_FIXED.includes(k)) m.mo[k] = opts[k];
 	}
 
 	/* 配色 */
@@ -686,8 +719,8 @@
 	new ResizeObserver(layoutStage).observe($('stageArea'));
 
 	/* 入力 → 設定 */
-	for (const k of ['intensity', 'smooth', 'glow', 'count', 'drop', 'layers', 'gain']) $(k).oninput = (e) => set({ [k]: parseFloat(e.target.value) });
-	for (const k of ['mirror', 'peaks', 'spin', 'orim', 'ohole', 'pline', 'pshadow', 'calm']) $(k).onchange = (e) => set({ [k]: e.target.checked });
+	for (const k of RANGE_IDS) $(k).oninput = (e) => set({ [k]: parseFloat(e.target.value) });
+	for (const k of BOOL_IDS) $(k).onchange = (e) => set({ [k]: e.target.checked });
 	let lastSplit = 'grad';
 	$('csplit').onchange = (e) => set({ cfill: e.target.checked ? lastSplit : 'solid' });
 	document.querySelectorAll('#cfill button').forEach((b) => (b.onclick = () => {
@@ -697,6 +730,7 @@
 	$('pcolor').oninput = (e) => set({ pcolor: e.target.value });
 	document.querySelectorAll('.edge-sw').forEach((b) => (b.onclick = () => set({ pcolor: b.dataset.c })));
 	for (const k of ['oshape', 'fshape', 'bshape', 'wreact']) document.querySelectorAll(`#${k} button`).forEach((b) => (b.onclick = () => set({ [k]: b.dataset.v })));
+	// 自分で色を選んだら「自分の色」として覚えておく
 	// カラーピッカーは「自分の色」の編集欄。おすすめ配色やランダムを選んでも上書きされない
 	// （まだ登録していないときは今の配色を初期値として出し、触った時点で登録する）
 	const pickColors = () => ({ c1: $('color1').value, c2: $('color2').value });
@@ -704,6 +738,32 @@
 		const { c1, c2 } = pickColors();
 		set({ color1: c1, color2: c2, ucolor1: c1, ucolor2: c2 });
 	};
+	// HEX で直接入力：#rrggbb / rrggbb / #rgb を受け付ける。正しい形になった時点で反映し、
+	// 入力を終えたとき（Enter・ほかを押す）に正しくなければ元の色に戻す
+	const parseHex = (t) => {
+		let h = String(t || '').trim().replace(/^#/, '');
+		if (/^[0-9a-f]{3}$/i.test(h)) h = h.replace(/./g, (c) => c + c);
+		return /^[0-9a-f]{6}$/i.test(h) ? '#' + h.toLowerCase() : null;
+	};
+	for (const [hexId, pickId] of [['c1v', 'color1'], ['c2v', 'color2']]) {
+		const box = $(hexId);
+		box.oninput = () => {
+			const c = parseHex(box.value);
+			box.classList.toggle('bad', !c && box.value.replace('#', '').length >= 6);
+			if (c && c !== $(pickId).value) {
+				$(pickId).value = c;
+				$(pickId).oninput();
+			}
+		};
+		box.onkeydown = (e) => {
+			if (e.key === 'Enter') box.blur();
+		};
+		box.onblur = () => {
+			box.classList.remove('bad');
+			sync(); // 正しくない入力は、今の色の表示に戻す
+		};
+		box.onclick = (e) => e.preventDefault(); // 色の選択画面が開かないように（入力だけにする）
+	}
 	// おすすめ配色を試したあとでも、自分で選んでいた色に戻せる
 	$('minePal').onclick = () => hasMine() && set({ color1: opts.ucolor1, color2: opts.ucolor2 });
 	document.querySelectorAll('#quality button').forEach((b) => (b.onclick = () => set({ quality: b.dataset.q })));
@@ -851,7 +911,13 @@
 	};
 
 	/* ---------- 設定の反映 ---------- */
+	const themeByStyle = {}; // スタイルごとに最後に選んだ形（スタイルを戻したときに形も戻す）
 	function set(patch) {
+		if (patch.style && patch.style !== opts.style) {
+			themeByStyle[opts.style] = opts.theme;
+			const allowed = AV.allowedThemes(patch.style);
+			if (!('theme' in patch) && !allowed.includes(opts.theme)) patch.theme = themeByStyle[patch.style] || allowed[0];
+		}
 		Object.assign(opts, patch);
 		if (opts.theme !== 'bars' && opts.count < 16) opts.count = 16;
 		AV.normalize(opts);
@@ -878,8 +944,12 @@
 		buildPalettes();
 		on('.style-card', (c) => c.dataset.style === opts.style);
 		on('.theme-card', (c) => c.dataset.theme === opts.theme);
+		const allowedT = AV.allowedThemes(opts.style);
+		document.querySelectorAll('.theme-card').forEach((c) => c.classList.toggle('hidden', !allowedT.includes(c.dataset.theme)));
 		on('#palettes .pal', (p) => p.dataset.c1.toLowerCase() === String(opts.color1).toLowerCase() && p.dataset.c2.toLowerCase() === String(opts.color2).toLowerCase());
 		$('themeDesc').textContent = AV.THEMES[opts.theme].desc;
+		$('themeHint').textContent = AV.THEMES[opts.theme].hint || '';
+		$('themeHint').classList.toggle('hidden', !AV.THEMES[opts.theme].hint);
 		$('shapeTitle').textContent = AV.THEMES[opts.theme].label + 'の設定';
 		for (const k of ['oshape', 'fshape', 'wreact']) on(`#${k} button`, (b) => b.dataset.v === opts[k]);
 		on('#bshape button', (b) => b.dataset.v === AV.barShape(opts));
@@ -887,7 +957,7 @@
 		on('#quality button', (b) => b.dataset.q === opts.quality);
 		on('.edge-sw', (b) => b.dataset.c.toLowerCase() === String(opts.pcolor).toLowerCase());
 		on('.size-btn', (b) => b.dataset.size === opts.width + 'x' + opts.height);
-		for (const k of ['mirror', 'peaks', 'spin', 'orim', 'ohole', 'pline', 'pshadow', 'calm']) $(k).checked = !!opts[k];
+		for (const k of BOOL_IDS) $(k).checked = !!opts[k];
 		if (opts.cfill !== 'solid') lastSplit = opts.cfill;
 		$('csplit').checked = opts.cfill !== 'solid';
 		$('cfillField').classList.toggle('hidden', opts.cfill === 'solid');
@@ -896,16 +966,17 @@
 		document.querySelectorAll('.group[data-style]').forEach((el) => el.classList.toggle('hidden', el.dataset.style !== opts.style));
 		document.querySelectorAll('[data-for]').forEach((el) => el.classList.toggle('hidden', !el.dataset.for.split(' ').includes(opts.theme)));
 		$('count').min = opts.theme === 'bars' ? 8 : 16;
-		for (const k of ['intensity', 'smooth', 'glow', 'count', 'drop', 'layers', 'gain']) {
+		for (const k of RANGE_IDS) {
 			$(k).value = opts[k];
-			$(k + 'V').textContent = k === 'count' || k === 'layers' ? opts[k] : Number(opts[k]).toFixed(2);
+			$(k + 'V').textContent = AV.SCHEMA_BY_KEY[k].type === 'int' ? opts[k] : Number(opts[k]).toFixed(2);
 		}
 		const e1 = hasMine() ? opts.ucolor1 : opts.color1,
 			e2 = hasMine() ? opts.ucolor2 : opts.color2;
 		$('color1').value = e1;
 		$('color2').value = e2;
-		$('c1v').textContent = e1.toUpperCase();
-		$('c2v').textContent = e2.toUpperCase();
+		// 入力中の欄は書き換えない
+		if (document.activeElement !== $('c1v')) $('c1v').value = e1.toUpperCase();
+		if (document.activeElement !== $('c2v')) $('c2v').value = e2.toUpperCase();
 		const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 		// 自分の色：まだ選んでいなければ点線の空き枠、選ぶとメインカラー→サブカラーのグラデーションで登録
 		const mp = $('minePal');
@@ -947,209 +1018,212 @@
 </script>
 <script>
 	'use strict';
-	/*
-	 * ブラウザ版デモ：音の入り口
-	 *  ・デモの音（疑似）… 曲っぽい音を作って動かす（音は鳴らない）
-	 *  ・音楽ファイル   … 選んだファイルを再生して、その音で動かす
-	 *  ・マイク         … マイクの音で動かす
-	 * 音はこのPCのブラウザの中で解析するだけで、どこにも送らない。
-	 * 解析のしかたはプラグイン本体（plugin-main.c）と同じ（96帯域・dB・高音の補正）。
-	 */
-	const Demo = { ctx: null, analyser: null, fileNode: null, micNode: null, micStream: null, mode: 'sim', freq: null, time: null };
-	// micNode / micStream は、マイクとPCの音（画面共有の音）の両方で使う
-	const BINS = 96, LO_HZ = 40, HI_HZ = 16000, KICK_LO = 40, KICK_HI = 130, TILT = 3;
-	// AnalyserNode（Blackman窓・1/N）とプラグイン（Hann窓・4/N）の目盛りの差をそろえる
-	const DB_OFFSET = 20 * Math.log10(1 / 0.21);
+	if (DEMO) {
+		'use strict';
+		/*
+		 * ブラウザ版デモ：音の入り口
+		 *  ・デモの音（疑似）… 曲っぽい音を作って動かす（音は鳴らない）
+		 *  ・音楽ファイル   … 選んだファイルを再生して、その音で動かす
+		 *  ・マイク         … マイクの音で動かす
+		 * 音はこのPCのブラウザの中で解析するだけで、どこにも送らない。
+		 * 解析のしかたはプラグイン本体（plugin-main.c）と同じ（96帯域・dB・高音の補正）。
+		 */
+		const Demo = { ctx: null, analyser: null, fileNode: null, micNode: null, micStream: null, mode: 'sim', freq: null, time: null };
+		// micNode / micStream は、マイクとPCの音（画面共有の音）の両方で使う
+		const BINS = 96, LO_HZ = 40, HI_HZ = 16000, KICK_LO = 40, KICK_HI = 130, TILT = 3;
+		// AnalyserNode（Blackman窓・1/N）とプラグイン（Hann窓・4/N）の目盛りの差をそろえる
+		const DB_OFFSET = 20 * Math.log10(1 / 0.21);
 
-	function note(text, err) {
-		let el = document.querySelector('.demo-note');
-		if (!el) {
-			el = document.createElement('div');
-			el.className = 'demo-note';
-			document.body.appendChild(el);
+		function note(text, err) {
+			let el = document.querySelector('.demo-note');
+			if (!el) {
+				el = document.createElement('div');
+				el.className = 'demo-note';
+				document.body.appendChild(el);
+			}
+			el.textContent = text;
+			el.classList.toggle('err', !!err);
+			clearTimeout(note.t);
+			note.t = setTimeout(() => el.remove(), 5000);
 		}
-		el.textContent = text;
-		el.classList.toggle('err', !!err);
-		clearTimeout(note.t);
-		note.t = setTimeout(() => el.remove(), 5000);
-	}
 
-	function ensureCtx() {
-		if (!Demo.ctx) {
-			Demo.ctx = new (window.AudioContext || window.webkitAudioContext)();
-			Demo.analyser = Demo.ctx.createAnalyser();
-			Demo.analyser.fftSize = 2048;
-			Demo.analyser.smoothingTimeConstant = 0; // なめらかにするのはこちら側（RealAudio）で行う
-			Demo.freq = new Float32Array(Demo.analyser.frequencyBinCount);
-			Demo.time = new Float32Array(Demo.analyser.fftSize);
+		function ensureCtx() {
+			if (!Demo.ctx) {
+				Demo.ctx = new (window.AudioContext || window.webkitAudioContext)();
+				Demo.analyser = Demo.ctx.createAnalyser();
+				Demo.analyser.fftSize = 2048;
+				Demo.analyser.smoothingTimeConstant = 0; // なめらかにするのはこちら側（RealAudio）で行う
+				Demo.freq = new Float32Array(Demo.analyser.frequencyBinCount);
+				Demo.time = new Float32Array(Demo.analyser.fftSize);
+			}
+			if (Demo.ctx.state === 'suspended') Demo.ctx.resume();
+			return Demo.ctx;
 		}
-		if (Demo.ctx.state === 'suspended') Demo.ctx.resume();
-		return Demo.ctx;
-	}
 
-	function useAudio(a) {
-		audio = a;
-		main.audio = a;
-		for (const m of minis) m.r.audio = a;
-	}
-
-	function disconnectInputs() {
-		try { Demo.fileNode && Demo.fileNode.disconnect(); } catch (e) {}
-		try { Demo.micNode && Demo.micNode.disconnect(); } catch (e) {}
-		if (Demo.micStream) {
-			Demo.micStream.getTracks().forEach((t) => t.stop());
-			Demo.micStream = null;
-			Demo.micNode = null;
+		function useAudio(a) {
+			audio = a;
+			main.audio = a;
+			for (const m of minis) m.r.audio = a;
 		}
-		$('player').pause();
-	}
 
-	function setMode(mode) {
-		Demo.mode = mode;
-		$('player').classList.toggle('hidden', mode !== 'file');
-		useAudio(mode === 'sim' ? sim : real);
-		$('audioSrc').value = mode;
-	}
-
-	async function startFile(file) {
-		const ctx = ensureCtx();
-		disconnectInputs();
-		const player = $('player');
-		if (player.dataset.url) URL.revokeObjectURL(player.dataset.url);
-		player.dataset.url = URL.createObjectURL(file);
-		player.src = player.dataset.url;
-		if (!Demo.fileNode) Demo.fileNode = ctx.createMediaElementSource(player);
-		Demo.fileNode.connect(Demo.analyser);
-		Demo.fileNode.connect(ctx.destination); // 自分にも聞こえるように
-		setMode('file');
-		try {
-			await player.play();
-			note('「' + file.name + '」の音で動いています');
-		} catch (e) {
-			note('再生できませんでした。別のファイルを選んでください。', true);
+		function disconnectInputs() {
+			try { Demo.fileNode && Demo.fileNode.disconnect(); } catch (e) {}
+			try { Demo.micNode && Demo.micNode.disconnect(); } catch (e) {}
+			if (Demo.micStream) {
+				Demo.micStream.getTracks().forEach((t) => t.stop());
+				Demo.micStream = null;
+				Demo.micNode = null;
+			}
+			$('player').pause();
 		}
-	}
 
-	/* PCで流れている音：画面共有の「音声も共有する」で受け取る（Chrome・Edge） */
-	async function startDisplay() {
-		const ctx = ensureCtx();
-		if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-			note('このブラウザでは使えません。Chrome か Edge で開いてください。', true);
-			$('audioSrc').value = Demo.mode;
-			return;
+		function setMode(mode) {
+			Demo.mode = mode;
+			$('player').classList.toggle('hidden', mode !== 'file');
+			useAudio(mode === 'sim' ? sim : real);
+			$('audioSrc').value = mode;
 		}
-		note('共有する画面かタブを選び、「システム音声を共有する」（タブなら「タブの音声も共有する」）をオンにしてください');
-		try {
-			const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, systemAudio: 'include', selfBrowserSurface: 'exclude' });
-			stream.getVideoTracks().forEach((t) => t.stop()); // 映像は使わないので、すぐ止める
-			if (!stream.getAudioTracks().length) {
-				note('音が共有されませんでした。共有の画面で「システム音声を共有する」（タブなら「タブの音声も共有する」）をオンにしてください。', true);
+
+		async function startFile(file) {
+			const ctx = ensureCtx();
+			disconnectInputs();
+			const player = $('player');
+			if (player.dataset.url) URL.revokeObjectURL(player.dataset.url);
+			player.dataset.url = URL.createObjectURL(file);
+			player.src = player.dataset.url;
+			if (!Demo.fileNode) Demo.fileNode = ctx.createMediaElementSource(player);
+			Demo.fileNode.connect(Demo.analyser);
+			Demo.fileNode.connect(ctx.destination); // 自分にも聞こえるように
+			setMode('file');
+			try {
+				await player.play();
+				note('「' + file.name + '」の音で動いています');
+			} catch (e) {
+				note('再生できませんでした。別のファイルを選んでください。', true);
+			}
+		}
+
+		/* PCで流れている音：画面共有の「音声も共有する」で受け取る（Chrome・Edge） */
+		async function startDisplay() {
+			const ctx = ensureCtx();
+			if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+				note('このブラウザでは使えません。Chrome か Edge で開いてください。', true);
 				$('audioSrc').value = Demo.mode;
 				return;
 			}
-			disconnectInputs();
-			Demo.micStream = stream;
-			Demo.micNode = ctx.createMediaStreamSource(stream);
-			Demo.micNode.connect(Demo.analyser); // スピーカーには出さない（二重に聞こえないように）
-			stream.getAudioTracks()[0].onended = () => {
-				if (Demo.mode === 'display') {
-					disconnectInputs();
-					setMode('sim');
-					note('共有が終わったので、デモの音に戻しました');
+			note('共有する画面かタブを選び、「システム音声を共有する」（タブなら「タブの音声も共有する」）をオンにしてください');
+			try {
+				const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, systemAudio: 'include', selfBrowserSurface: 'exclude' });
+				stream.getVideoTracks().forEach((t) => t.stop()); // 映像は使わないので、すぐ止める
+				if (!stream.getAudioTracks().length) {
+					note('音が共有されませんでした。共有の画面で「システム音声を共有する」（タブなら「タブの音声も共有する」）をオンにしてください。', true);
+					$('audioSrc').value = Demo.mode;
+					return;
 				}
-			};
-			setMode('display');
-			note('PCで流れている音で動いています（音はこのブラウザの中だけで使います）');
-		} catch (e) {
-			note('共有が取り消されました。もう一度「PCで流れている音で試す」を選んでください。', true);
-			$('audioSrc').value = Demo.mode;
-		}
-	}
-
-	async function startMic() {
-		const ctx = ensureCtx();
-		try {
-			const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-			disconnectInputs();
-			Demo.micStream = stream;
-			Demo.micNode = ctx.createMediaStreamSource(stream);
-			Demo.micNode.connect(Demo.analyser); // スピーカーには出さない（ハウリング防止）
-			setMode('mic');
-			note('マイクの音で動いています（音はこのブラウザの中だけで使います）');
-		} catch (e) {
-			note('マイクを使えませんでした。ブラウザのマイクの許可を確認してください。', true);
-			setMode(Demo.mode === 'mic' ? 'sim' : Demo.mode);
-		}
-	}
-
-	/* 音の入り口の選び方（OBS版の「音声」欄の代わり） */
-	setTimeout(() => fillSelect($('audioSrc'), [
-		{ value: 'sim', label: 'デモの音（疑似）' },
-		{ value: 'file', label: '音楽ファイルで試す…' },
-		{ value: 'display', label: 'PCで流れている音で試す' },
-		{ value: 'mic', label: 'マイクで試す' },
-	], 'sim'), 10);
-	$('audioSrc').onchange = (e) => {
-		const v = e.target.value;
-		if (v === 'sim') {
-			disconnectInputs();
-			setMode('sim');
-		} else if (v === 'file') {
-			$('audioSrc').value = Demo.mode; // ファイルを選び終わるまでは今のまま
-			$('musicFile').click();
-		} else if (v === 'mic') {
-			startMic();
-		} else if (v === 'display') {
-			startDisplay();
-		}
-	};
-	$('musicFile').onchange = (e) => {
-		const f = e.target.files[0];
-		e.target.value = '';
-		if (f) startFile(f);
-	};
-	$('player').onplay = () => ensureCtx();
-
-	/* 毎フレーム：プラグインと同じ形の数値（帯域96個・低音・音量）を作って渡す */
-	function analyze() {
-		requestAnimationFrame(analyze);
-		if (Demo.mode === 'sim' || !Demo.analyser) return;
-		const an = Demo.analyser,
-			sr = Demo.ctx.sampleRate,
-			N = an.fftSize;
-		an.getFloatFrequencyData(Demo.freq);
-		an.getFloatTimeDomainData(Demo.time);
-		const half = Demo.freq.length;
-		const mag = (k) => Math.pow(10, (Demo.freq[Math.min(half - 1, Math.max(0, k))] + DB_OFFSET) / 20);
-		const hzToBin = N / sr,
-			hi = Math.min(HI_HZ, sr / 2);
-		const b = new Array(BINS);
-		for (let i = 0; i < BINS; i++) {
-			const f0 = LO_HZ * Math.pow(hi / LO_HZ, i / BINS),
-				f1 = LO_HZ * Math.pow(hi / LO_HZ, (i + 1) / BINS);
-			const k0f = f0 * hzToBin,
-				k1f = f1 * hzToBin;
-			let peak = 0;
-			if (k1f - k0f < 1) {
-				const kf = Math.sqrt(f0 * f1) * hzToBin,
-					k = Math.floor(kf),
-					t = kf - k;
-				peak = mag(k) * (1 - t) + mag(k + 1) * t;
-			} else {
-				for (let k = Math.ceil(k0f); k <= Math.min(half - 1, Math.floor(k1f)); k++) peak = Math.max(peak, mag(k));
+				disconnectInputs();
+				Demo.micStream = stream;
+				Demo.micNode = ctx.createMediaStreamSource(stream);
+				Demo.micNode.connect(Demo.analyser); // スピーカーには出さない（二重に聞こえないように）
+				stream.getAudioTracks()[0].onended = () => {
+					if (Demo.mode === 'display') {
+						disconnectInputs();
+						setMode('sim');
+						note('共有が終わったので、デモの音に戻しました');
+					}
+				};
+				setMode('display');
+				note('PCで流れている音で動いています（音はこのブラウザの中だけで使います）');
+			} catch (e) {
+				note('共有が取り消されました。もう一度「PCで流れている音で試す」を選んでください。', true);
+				$('audioSrc').value = Demo.mode;
 			}
-			const db = 20 * Math.log10(peak + 1e-9) + TILT * Math.log2(Math.sqrt(f0 * f1) / 1000);
-			b[i] = Math.round(Math.max(0, Math.min(1, (db + 65) / 55)) * 1000);
 		}
-		let ke = 0;
-		for (let k = Math.ceil(KICK_LO * hzToBin); k <= Math.floor(KICK_HI * hzToBin); k++) ke += mag(k) * mag(k);
-		let sq = 0;
-		for (let i = 0; i < Demo.time.length; i++) sq += Demo.time[i] * Demo.time[i];
-		const l = 10 * Math.log10(sq / Demo.time.length + 1e-12);
-		real.push({ b, k: 10 * Math.log10(ke + 1e-12), l });
-		$('meter').style.width = Math.max(0, Math.min(100, ((l + 50) / 45) * 100)) + '%';
+
+		async function startMic() {
+			const ctx = ensureCtx();
+			try {
+				const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+				disconnectInputs();
+				Demo.micStream = stream;
+				Demo.micNode = ctx.createMediaStreamSource(stream);
+				Demo.micNode.connect(Demo.analyser); // スピーカーには出さない（ハウリング防止）
+				setMode('mic');
+				note('マイクの音で動いています（音はこのブラウザの中だけで使います）');
+			} catch (e) {
+				note('マイクを使えませんでした。ブラウザのマイクの許可を確認してください。', true);
+				setMode(Demo.mode === 'mic' ? 'sim' : Demo.mode);
+			}
+		}
+
+		/* 音の入り口の選び方（OBS版の「音声」欄の代わり） */
+		setTimeout(() => fillSelect($('audioSrc'), [
+			{ value: 'sim', label: 'デモの音（疑似）' },
+			{ value: 'file', label: '音楽ファイルで試す…' },
+			{ value: 'display', label: 'PCで流れている音で試す' },
+			{ value: 'mic', label: 'マイクで試す' },
+		], 'sim'), 10);
+		$('audioSrc').onchange = (e) => {
+			const v = e.target.value;
+			if (v === 'sim') {
+				disconnectInputs();
+				setMode('sim');
+			} else if (v === 'file') {
+				$('audioSrc').value = Demo.mode; // ファイルを選び終わるまでは今のまま
+				$('musicFile').click();
+			} else if (v === 'mic') {
+				startMic();
+			} else if (v === 'display') {
+				startDisplay();
+			}
+		};
+		$('musicFile').onchange = (e) => {
+			const f = e.target.files[0];
+			e.target.value = '';
+			if (f) startFile(f);
+		};
+		$('player').onplay = () => ensureCtx();
+
+		/* 毎フレーム：プラグインと同じ形の数値（帯域96個・低音・音量）を作って渡す */
+		function analyze() {
+			requestAnimationFrame(analyze);
+			if (Demo.mode === 'sim' || !Demo.analyser) return;
+			const an = Demo.analyser,
+				sr = Demo.ctx.sampleRate,
+				N = an.fftSize;
+			an.getFloatFrequencyData(Demo.freq);
+			an.getFloatTimeDomainData(Demo.time);
+			const half = Demo.freq.length;
+			const mag = (k) => Math.pow(10, (Demo.freq[Math.min(half - 1, Math.max(0, k))] + DB_OFFSET) / 20);
+			const hzToBin = N / sr,
+				hi = Math.min(HI_HZ, sr / 2);
+			const b = new Array(BINS);
+			for (let i = 0; i < BINS; i++) {
+				const f0 = LO_HZ * Math.pow(hi / LO_HZ, i / BINS),
+					f1 = LO_HZ * Math.pow(hi / LO_HZ, (i + 1) / BINS);
+				const k0f = f0 * hzToBin,
+					k1f = f1 * hzToBin;
+				let peak = 0;
+				if (k1f - k0f < 1) {
+					const kf = Math.sqrt(f0 * f1) * hzToBin,
+						k = Math.floor(kf),
+						t = kf - k;
+					peak = mag(k) * (1 - t) + mag(k + 1) * t;
+				} else {
+					for (let k = Math.ceil(k0f); k <= Math.min(half - 1, Math.floor(k1f)); k++) peak = Math.max(peak, mag(k));
+				}
+				const db = 20 * Math.log10(peak + 1e-9) + TILT * Math.log2(Math.sqrt(f0 * f1) / 1000);
+				b[i] = Math.round(Math.max(0, Math.min(1, (db + 65) / 55)) * 1000);
+			}
+			let ke = 0;
+			for (let k = Math.ceil(KICK_LO * hzToBin); k <= Math.floor(KICK_HI * hzToBin); k++) ke += mag(k) * mag(k);
+			let sq = 0;
+			for (let i = 0; i < Demo.time.length; i++) sq += Demo.time[i] * Demo.time[i];
+			const l = 10 * Math.log10(sq / Demo.time.length + 1e-12);
+			real.push({ b, k: 10 * Math.log10(ke + 1e-12), l });
+			$('meter').style.width = Math.max(0, Math.min(100, ((l + 50) / 45) * 100)) + '%';
+		}
+		requestAnimationFrame(analyze);
 	}
-	requestAnimationFrame(analyze);
 </script>
 </body>
 </html>

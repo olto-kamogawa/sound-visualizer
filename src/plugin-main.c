@@ -15,6 +15,7 @@
 #include <util/dstr.h>
 #include <util/platform.h>
 #include "settings-window.h"
+#include "schema.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -364,44 +365,34 @@ static void viz_enum_sources(void *data, obs_source_enum_proc_t cb, void *param)
 
 /* ---------- 設定 ---------- */
 
-/* OBSの色（0xAABBGGRR）→ "#rrggbb" */
-static void color_hex(uint32_t c, char out[8])
-{
-	snprintf(out, 8, "#%02x%02x%02x", c & 0xff, (c >> 8) & 0xff, (c >> 16) & 0xff);
-}
-
-static void put_color(obs_data_t *dst, obs_data_t *src, const char *key)
-{
-	char hex[8];
-	color_hex((uint32_t)obs_data_get_int(src, key), hex);
-	obs_data_set_string(dst, key, hex);
-}
-
-/* ページに渡す設定（データだけ。コードは渡さない） */
+/* ページに渡す設定（データだけ。コードは渡さない）。項目は schema.js の一覧のうち page のもの */
 static char *build_settings_json(obs_data_t *s)
 {
 	obs_data_t *o = obs_data_create();
-
-	static const char *strings[] = {"style", "theme", "cfill", "bshape", "oshape", "fshape", "quality", "wreact", "image"};
-	for (size_t i = 0; i < sizeof(strings) / sizeof(strings[0]); i++)
-		obs_data_set_string(o, strings[i], obs_data_get_string(s, strings[i]));
-
-	static const char *doubles[] = {"intensity", "smooth", "drop", "glow", "gain", "izoom", "ix", "iy"};
-	for (size_t i = 0; i < sizeof(doubles) / sizeof(doubles[0]); i++)
-		obs_data_set_double(o, doubles[i], obs_data_get_double(s, doubles[i]));
-
-	static const char *ints[] = {"count", "layers"};
-	for (size_t i = 0; i < sizeof(ints) / sizeof(ints[0]); i++)
-		obs_data_set_int(o, ints[i], obs_data_get_int(s, ints[i]));
-
-	static const char *bools[] = {"mirror", "peaks", "spin", "orim", "ohole", "pline", "pshadow", "calm"};
-	for (size_t i = 0; i < sizeof(bools) / sizeof(bools[0]); i++)
-		obs_data_set_bool(o, bools[i], obs_data_get_bool(s, bools[i]));
-
-	put_color(o, s, "color1");
-	put_color(o, s, "color2");
-	put_color(o, s, "pcolor");
-
+	char hex[8];
+	for (size_t i = 0; i < av_schema_count(); i++) {
+		const struct av_key *k = av_schema_at(i);
+		if (!k->page)
+			continue;
+		switch (k->type) {
+		case AV_NUMBER:
+			obs_data_set_double(o, k->key, obs_data_get_double(s, k->key));
+			break;
+		case AV_INT:
+			obs_data_set_int(o, k->key, obs_data_get_int(s, k->key));
+			break;
+		case AV_BOOL:
+			obs_data_set_bool(o, k->key, obs_data_get_bool(s, k->key));
+			break;
+		case AV_COLOR:
+			av_color_hex(obs_data_get_int(s, k->key), hex);
+			obs_data_set_string(o, k->key, hex);
+			break;
+		default:
+			obs_data_set_string(o, k->key, obs_data_get_string(s, k->key));
+			break;
+		}
+	}
 	char *json = bstrdup(obs_data_get_json(o));
 	obs_data_release(o);
 	return json;
@@ -442,46 +433,32 @@ static void viz_update(void *data, obs_data_t *settings)
 	}
 }
 
+/* 初期値は schema.js の一覧から */
 static void viz_defaults(obs_data_t *s)
 {
-	obs_data_set_default_string(s, "audio_source", "");
-	obs_data_set_default_int(s, "width", 1280);
-	obs_data_set_default_int(s, "height", 720);
-
-	obs_data_set_default_string(s, "style", "neon");
-	obs_data_set_default_string(s, "theme", "bars");
-	/* 色は 0xAABBGGRR（#4ac0ff / #ff6ec7 / #ffffff） */
-	obs_data_set_default_int(s, "color1", 0xFFFFC04A);
-	obs_data_set_default_int(s, "color2", 0xFFC76EFF);
-	obs_data_set_default_string(s, "cfill", "grad");
-
-	obs_data_set_default_double(s, "gain", 1.0);
-	obs_data_set_default_double(s, "intensity", 1.0);
-	obs_data_set_default_double(s, "smooth", 0.4);
-	obs_data_set_default_double(s, "drop", 0.7);
-	obs_data_set_default_double(s, "glow", 0.7);
-	obs_data_set_default_int(s, "count", 64);
-	obs_data_set_default_int(s, "layers", 3);
-	obs_data_set_default_bool(s, "peaks", true);
-	obs_data_set_default_bool(s, "mirror", false);
-
-	obs_data_set_default_string(s, "bshape", "");
-	obs_data_set_default_string(s, "fshape", "square");
-	obs_data_set_default_string(s, "oshape", "arcs");
-	obs_data_set_default_bool(s, "spin", true);
-	obs_data_set_default_bool(s, "orim", true);
-	obs_data_set_default_string(s, "image", "");
-	obs_data_set_default_double(s, "izoom", 1.0);
-	obs_data_set_default_double(s, "ix", 0.0);
-	obs_data_set_default_double(s, "iy", 0.0);
-	obs_data_set_default_string(s, "wreact", "drops");
-	obs_data_set_default_bool(s, "calm", false);
-
-	obs_data_set_default_bool(s, "pline", true);
-	obs_data_set_default_int(s, "pcolor", 0xFFFFFFFF);
-	obs_data_set_default_bool(s, "pshadow", false);
-
-	obs_data_set_default_string(s, "quality", "mid");
+	long long c;
+	for (size_t i = 0; i < av_schema_count(); i++) {
+		const struct av_key *k = av_schema_at(i);
+		switch (k->type) {
+		case AV_NUMBER:
+			obs_data_set_default_double(s, k->key, k->def_num);
+			break;
+		case AV_INT:
+			obs_data_set_default_int(s, k->key, (long long)k->def_num);
+			break;
+		case AV_BOOL:
+			obs_data_set_default_bool(s, k->key, k->def_bool);
+			break;
+		case AV_COLOR:
+			/* 「自分の色」のように、まだ決まっていない色は初期値を持たない */
+			if (av_parse_hex_color(k->def_str, &c))
+				obs_data_set_default_int(s, k->key, c);
+			break;
+		default:
+			obs_data_set_default_string(s, k->key, k->def_str ? k->def_str : "");
+			break;
+		}
+	}
 }
 
 static void list_add_unique(obs_property_t *list, const char *name)
@@ -659,10 +636,12 @@ char *av_copy_audio_json(void *data)
 void obs_module_unload(void)
 {
 	av_settings_window_shutdown();
+	av_schema_free();
 }
 
 bool obs_module_load(void)
 {
+	av_schema_load(); /* 設定項目の一覧（読めなくてもソースは使える。初期値なしで動く） */
 	obs_register_source(&viz_source_info);
 	av_settings_window_init();
 	blog(LOG_INFO, "[sound-visualizer] loaded");
