@@ -383,8 +383,8 @@
 
 
 <script src="schema.js?v=0fa64860"></script>
-<script src="engine.js?v=a44b8f43"></script>
-<script src="realaudio.js?v=80db3546"></script>
+<script src="engine.js?v=05f9b83e"></script>
+<script src="realaudio.js?v=ed7a0980"></script>
 <script>
 	'use strict';
 	/*
@@ -507,8 +507,11 @@
 					fillAudio();
 				}
 			} else if (m.t === 'audio') {
-				real.push(m.d);
-				if (m.d && isFinite(m.d.l)) $('meter').style.width = Math.max(0, Math.min(100, ((m.d.l + 50) / 45) * 100)) + '%';
+				// 前回から新しく解析された音が全部（配列で）届く。OBSの画面と同じように、1つずつ順番に渡す
+				const list = Array.isArray(m.d) ? m.d.slice(-64) : [m.d];
+				for (const d of list) real.push(d);
+				const d = list[list.length - 1];
+				if (d && isFinite(d.l)) $('meter').style.width = Math.max(0, Math.min(100, ((d.l + 50) / 45) * 100)) + '%';
 			} else if (m.t === 'image') {
 				if (m.path) {
 					pendingImage = String(m.path);

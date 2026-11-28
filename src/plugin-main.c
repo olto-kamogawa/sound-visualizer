@@ -28,7 +28,10 @@ OBS_MODULE_USE_DEFAULT_LOCALE("sound-visualizer", "en-US")
 #endif
 
 #define FFT_SIZE 2048  /* FFTの窓サイズ（48kHzで約43ms） */
-#define RING_SIZE 8192 /* 音声サンプルのリングバッファ */
+#define RING_SIZE 32768 /* 音声サンプルのリングバッファ */
+#define HOP 1024        /* 1024サンプル進むごとに1回解析する（48kHzで約47回/秒） */
+#define MAX_HOPS 16     /* 一度にさかのぼって解析する最大数（約0.34秒ぶん） */
+#define RECENT 32       /* 設定画面のプレビュー用に取っておく、直近の解析結果の数（約0.7秒ぶん） */
 #define BINS 96        /* ページに送る帯域の数（engine.js と同じ） */
 #define LO_HZ 40.0f
 #define HI_HZ 16000.0f
@@ -53,11 +56,12 @@ struct viz {
 	float ring[RING_SIZE];
 	size_t ring_pos;
 	uint64_t total_frames;
-	uint64_t last_frames;
+	uint64_t last_frames; /* ここまで解析した（サンプル数） */
 	char *settings_json; /* ページに送る設定 */
 	bool settings_dirty;
 
-	char *last_audio;        /* 最後に送った音の数値（設定画面のプレビュー用） */
+	char *recent[RECENT];    /* 直近の解析結果（設定画面のプレビュー用。OBSの画面と同じものを全部渡す） */
+	uint64_t recent_seq;     /* これまでに解析した数（recent[seq % RECENT] が最新） */
 	uint64_t watch_until_ns; /* 設定画面がプレビューを見ている間は、映っていなくても解析する */
 
 	float settings_timer; /* 設定を定期的に送り直すためのタイマー */
@@ -67,6 +71,7 @@ struct viz {
 
 	/* FFT用の作業領域 */
 	float re[FFT_SIZE], im[FFT_SIZE], window[FFT_SIZE];
+	float work[MAX_HOPS * HOP + FFT_SIZE]; /* 解析する範囲の音をリングバッファから写したもの */
 	float mag[FFT_SIZE / 2 + 1];
 };
 
@@ -212,23 +217,12 @@ static void send_event(struct viz *v, const char *name, const char *json)
 	calldata_free(&cd);
 }
 
-/* 解析して、帯域ごとの強さ（0〜1000の整数）・低音の強さ・全体の音量をページに送る */
-static void analyze_and_send(struct viz *v)
+/* 音 1つぶん（FFT_SIZE サンプル、samples の最後が時刻 t 秒）を解析して、
+ * 帯域ごとの強さ（0〜1000の整数）・低音の強さ・全体の音量・時刻をページに送る */
+static void analyze_frame(struct viz *v, const float *samples, double t)
 {
-	pthread_mutex_lock(&v->mutex);
-	uint64_t frames = v->total_frames;
-	bool fresh = frames != v->last_frames;
-	if (fresh) {
-		size_t pos = v->ring_pos;
-		for (int i = 0; i < FFT_SIZE; i++) {
-			size_t idx = (pos + RING_SIZE - FFT_SIZE + i) % RING_SIZE;
-			v->re[i] = v->ring[idx];
-		}
-	}
-	pthread_mutex_unlock(&v->mutex);
-	if (!fresh)
-		return; /* 新しい音が届いていない（ページ側でなめらかにつなぐ） */
-	v->last_frames = frames;
+	for (int i = 0; i < FFT_SIZE; i++)
+		v->re[i] = samples[i];
 
 	/* 全体の音量（RMS） */
 	double sq = 0.0;
@@ -295,15 +289,56 @@ static void analyze_and_send(struct viz *v)
 		dstr_catf(&js, b ? ",%d" : "%d", iv);
 	}
 
-	dstr_catf(&js, "],\"k\":%.1f,\"l\":%.1f}", kick_db, level_db);
+	dstr_catf(&js, "],\"k\":%.1f,\"l\":%.1f,\"t\":%.4f}", kick_db, level_db, t);
 	if (obs_source_showing(v->self))
 		send_event(v, "avAudio", js.array);
 
 	pthread_mutex_lock(&v->mutex);
-	bfree(v->last_audio);
-	v->last_audio = bstrdup(js.array);
+	v->recent_seq++;
+	char **slot = &v->recent[v->recent_seq % RECENT];
+	bfree(*slot);
+	*slot = js.array; /* 中身はそのまま預ける */
 	pthread_mutex_unlock(&v->mutex);
-	dstr_free(&js);
+}
+
+/*
+ * 前回から新しく届いた音を、HOP サンプルごとに順番に解析して送る。
+ * 音はOBSの中で 0.1秒ぶんずつなど、まとめて届くことがあるので、
+ * 「最新の1つだけ」ではなく、届いた全部を等間隔に解析する（キックの取りこぼしとタイミングのムラを防ぐ）。
+ */
+static void analyze_and_send(struct viz *v)
+{
+	pthread_mutex_lock(&v->mutex);
+	uint64_t total = v->total_frames;
+	uint64_t done = v->last_frames;
+	const uint64_t backlog = (uint64_t)MAX_HOPS * HOP;
+	if (done > total || total - done > backlog)
+		done = total > backlog ? total - backlog : 0; /* 久しぶり・付け替え直後 → 直近だけ */
+	if (done < FFT_SIZE - HOP)
+		done = FFT_SIZE - HOP; /* 最初の窓がそろうまで待つ */
+	int hops = total > done ? (int)((total - done) / HOP) : 0;
+	if (hops <= 0) {
+		pthread_mutex_unlock(&v->mutex);
+		return;
+	}
+	/* 解析する範囲 [start, end) をまとめて写す（長さは最大 MAX_HOPS*HOP + FFT_SIZE - HOP） */
+	uint64_t end = done + (uint64_t)hops * HOP;
+	uint64_t start = done + HOP - FFT_SIZE;
+	size_t len = (size_t)(end - start);
+	for (size_t i = 0; i < len; i++) {
+		size_t back = (size_t)(total - (start + i)); /* 最新から何サンプル前か（1〜） */
+		v->work[i] = v->ring[(v->ring_pos + RING_SIZE - back) % RING_SIZE];
+	}
+	v->last_frames = end;
+	pthread_mutex_unlock(&v->mutex);
+
+	double sr = (double)audio_output_get_sample_rate(obs_get_audio());
+	if (sr <= 0.0)
+		sr = 48000.0;
+	for (int h = 0; h < hops; h++) {
+		uint64_t e = done + (uint64_t)(h + 1) * HOP; /* この回の終わりのサンプル */
+		analyze_frame(v, v->work + (size_t)(e - FFT_SIZE - start), (double)e / sr);
+	}
 }
 
 static void send_settings_if_needed(struct viz *v, float seconds)
@@ -582,7 +617,8 @@ static void viz_destroy(void *data)
 	bfree(v->target_name);
 	bfree(v->pending_name);
 	bfree(v->settings_json);
-	bfree(v->last_audio);
+	for (int i = 0; i < RECENT; i++)
+		bfree(v->recent[i]);
 	bfree(v);
 }
 
@@ -623,12 +659,31 @@ const char *av_source_id(void)
 }
 
 /* プレビュー用：最後に解析した音の数値（JSON）。呼んだ側が bfree する */
-char *av_copy_audio_json(void *data)
+char *av_copy_audio_json(void *data, uint64_t *seq)
 {
 	struct viz *v = data;
 	pthread_mutex_lock(&v->mutex);
 	v->watch_until_ns = os_gettime_ns() + 1500000000ULL; /* 1.5秒は、映っていなくても解析を続ける */
-	char *json = v->last_audio ? bstrdup(v->last_audio) : NULL;
+	uint64_t last = v->recent_seq;
+	uint64_t from = *seq;
+	if (from > last || last - from > RECENT)
+		from = last > RECENT ? last - RECENT : 0; /* 初めて・久しぶり → 取っておいた分だけ */
+	char *json = NULL;
+	if (last > from) {
+		struct dstr js = {0};
+		dstr_cat(&js, "[");
+		for (uint64_t i = from + 1; i <= last; i++) {
+			const char *f = v->recent[i % RECENT];
+			if (!f)
+				continue;
+			if (js.len > 1)
+				dstr_cat(&js, ",");
+			dstr_cat(&js, f);
+		}
+		dstr_cat(&js, "]");
+		json = js.array;
+	}
+	*seq = last;
 	pthread_mutex_unlock(&v->mutex);
 	return json;
 }

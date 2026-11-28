@@ -630,10 +630,11 @@
 			const maxR = Math.min(w, h) / 2 - pad;
 			const R = maxR * 0.36;
 			const bounce = style === 'pop' ? popBounce(audio, 0.08 + 0.1 * bo) : 1;
-			// 中央の円の脈：ベースの鳴りっぱなしには少しだけ、キックで「ドン」と大きく（強いキックほど大きく）
+			// 中央の円の脈：キックだけで「ドン」と膨らむ（強いキックほど大きく）。ベースの鳴り方では動かさない
+			// （ベースは周りの形が表しているので、円まで動くと何に合わせているのか分からなくなる）
 			const kp = audio.kickPower == null ? 1 : audio.kickPower;
-			const thump = audio.kick * kp * 0.75 + audio.bass * 0.3;
-			const pulse = (1 + (thump * (0.1 + 0.12 * bo) + fl * 0.08 * bo) * o.intensity * (style === 'cool' ? 0.4 : 1)) * bounce;
+			const thump = audio.kick * kp;
+			const pulse = (1 + (thump * (0.09 + 0.11 * bo) + fl * 0.04 * bo) * o.intensity * (style === 'cool' ? 0.4 : 1)) * bounce;
 			const core = R * Math.min(pulse, 1.3);
 			if (o.spin) st.rot += dt * (0.08 + 0.25 * hy + 0.9 * bo) * (style === 'cool' ? 0.5 : 1);
 
@@ -760,12 +761,12 @@
 				const rim = new Path2D();
 				ctx.save();
 				if (style === 'neon') {
-					const lwR = Math.min(room * 0.42, (6 + 4 * audio.bass * o.intensity + 4 * fl * bo) * u);
+					const lwR = Math.min(room * 0.42, (6 + 4 * thump * o.intensity + 4 * fl * bo) * u);
 					rim.arc(cx, cy, ir + room * 0.4, 0, Math.PI * 2);
 					const c = lighten(hexToRgb(o.color2), 0.15 + 0.5 * fl * bo);
 					ctx.strokeStyle = rgba(c, 1);
 					ctx.lineWidth = lwR;
-					ctx.shadowBlur = Math.min(pad * 1.3, (22 + 24 * audio.bass + 30 * fl * bo) * o.glow);
+					ctx.shadowBlur = Math.min(pad * 1.3, (22 + 24 * thump + 30 * fl * bo) * o.glow);
 					ctx.shadowColor = o.color2;
 					ctx.stroke(rim);
 					// 芯の細い白い線で、光の縁らしく
@@ -1145,6 +1146,13 @@
 	}
 	// 音の高さごとに反応をならす：それぞれの高さの「ふだんの大きさ」を覚えておき、それを基準に動かす。
 	// 声のように低い〜中くらいの音ばかりの音でも、高い側まで動くようになる。k＝効き具合（0〜1）
+	// ただし、キックの高さ（〜130Hzくらい）はならさない。キックが続くと「ふだんの大きさ」が上がって
+	// キックへの反応がだんだん鈍く見えてしまうため。110〜170Hz でなめらかに切り替える
+	const levelMix = (x) => {
+		const f = 40 * Math.pow(400, x); // 並びの位置（0〜1）→ 周波数（帯域の並びと同じ）
+		const t = Math.max(0, Math.min(1, (f - 110) / 60));
+		return t * t * (3 - 2 * t);
+	};
 	function levelBands(st, vals, dt, k) {
 		const n = vals.length;
 		if (!st.lv || st.lv.length !== n) st.lv = Float32Array.from(vals, (v) => Math.max(0.05, v));
@@ -1161,7 +1169,7 @@
 			// ただし、ほとんど鳴っていない高さ（雑音など）まで目立たないよう、全体の平均の 12% を下限にする
 			const gain = 0.45 / (st.lv[i] + 0.12 * g);
 			const lev = Math.min(1.15, vals[i] * gain);
-			out[i] = vals[i] + (lev - vals[i]) * k;
+			out[i] = vals[i] + (lev - vals[i]) * k * levelMix(i / Math.max(1, n - 1));
 		}
 		return out;
 	}
@@ -1217,6 +1225,9 @@
 			// 声のように低い音に偏った音でも、枠の全体が動くように、音の高さごとに反応をならす
 			const vals = levelBands(st, audio.sample(half), dt, 1);
 			const bounce = style === 'pop' ? popBounce(audio, 0.15 + 0.15 * bo) : 1;
+			// 枠の脈：キックだけで「ドン」と太く・明るくなる（強いキックほど大きく）。ベースの鳴り方では動かさない
+			// （オービットの中央の円と同じ考え方。ベースはバーが表している）
+			const thump = audio.kick * (audio.kickPower == null ? 1 : audio.kickPower);
 			const fshape0 = o.fshape || 'square';
 			const onEdges = fshape0 === 'square' || fshape0 === 'blocks';
 			const straightLen = 2 * (W - 2 * rr) + 2 * (H - 2 * rr);
@@ -1232,21 +1243,21 @@
 
 			// 枠（ポップは先に描いてバーを上に重ねる）
 			const frameStroke = () => {
-				const bw = 2 * u + audio.bass * 4 * u * o.intensity + fl * bo * 4 * u;
+				const bw = 2 * u + thump * 4 * u * o.intensity + fl * bo * 4 * u;
 				ctx.save();
 				if (style === 'neon') {
 					ctx.lineWidth = bw;
 					const g = ctx.createLinearGradient(0, y0 + H, 0, y0);
-					g.addColorStop(0, rgba(lighten(hexToRgb(o.color1), fl * bo * 0.6), 0.6 + 0.4 * audio.bass));
-					g.addColorStop(1, rgba(lighten(hexToRgb(o.color2), fl * bo * 0.6), 0.6 + 0.4 * audio.bass));
+					g.addColorStop(0, rgba(lighten(hexToRgb(o.color1), fl * bo * 0.6), 0.6 + 0.4 * thump));
+					g.addColorStop(1, rgba(lighten(hexToRgb(o.color2), fl * bo * 0.6), 0.6 + 0.4 * thump));
 					ctx.strokeStyle = g;
-					ctx.shadowBlur = (12 + 30 * audio.bass + 30 * fl * bo) * o.glow;
+					ctx.shadowBlur = (12 + 30 * thump + 30 * fl * bo) * o.glow;
 					ctx.shadowColor = o.color1;
 					roundRect(ctx, x0, y0, W, H, rr);
 					ctx.stroke();
 				} else if (style === 'pop') {
 					const p = rrPath(x0, y0, W, H, rr);
-					const lwp = (8 + 6 * audio.bass * o.intensity) * u * bounce;
+					const lwp = (8 + 6 * thump * o.intensity) * u * bounce;
 					ctx.lineJoin = 'round';
 					ctx.lineWidth = lwp + (POP.on ? 7 * u : 0);
 					if (POP.shadow) {

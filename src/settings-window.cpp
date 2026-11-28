@@ -164,7 +164,8 @@ private:
 	QTimer audioTimer;
 	QString current; /* 編集中のソースの uuid */
 	bool ready = false;
-	QByteArray lastAudio;
+	uint64_t audioSeq = 0; /* プレビューに渡し済みの音の番号 */
+	QString audioSrc;      /* audioSeq がどのソースの番号か */
 	QString lastDir;
 
 	/* ---- プラグイン → パネル ---- */
@@ -296,15 +297,17 @@ private:
 		obs_source_t *src = find_source(current);
 		if (!src)
 			return;
-		char *json = av_copy_audio_json(obs_obj_get_data(src));
+		if (audioSrc != current) {
+			audioSrc = current;
+			audioSeq = 0;
+		}
+		/* 前回から新しく解析された音を全部渡す（最新だけだと、OBSの画面とちがってキックを取りこぼす） */
+		char *json = av_copy_audio_json(obs_obj_get_data(src), &audioSeq);
 		obs_source_release(src);
 		if (!json)
-			return;
+			return; /* 新しい音が届いていない */
 		QByteArray a(json);
 		bfree(json);
-		if (a == lastAudio)
-			return; /* 新しい音が届いていない */
-		lastAudio = a;
 		if (cef)
 			cef->executeJavaScript("window.AVHost&&AVHost.receive({\"t\":\"audio\",\"d\":" + a.toStdString() + "});");
 	}
