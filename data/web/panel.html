@@ -555,7 +555,7 @@
 	if (DEMO) {
 		setTimeout(startMock, 0); // デモ・開発用：OBSにはつながないので、すぐ試作モード＋デモ用の音で始める
 	} else {
-		send({ t: 'hello' });
+		send({ t: 'hello', dpr: window.devicePixelRatio || 1 }); // 表示倍率（ずれていたらプラグインが作り直す）
 		setTimeout(startMock, 1200); // プラグインから返事がなければ試作モード
 	}
 

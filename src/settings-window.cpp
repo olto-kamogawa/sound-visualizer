@@ -23,6 +23,7 @@
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QPointer>
+#include <QScreen>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -108,25 +109,26 @@ public:
 		setWindowTitle(QString::fromUtf8(obs_module_text("SettingsTitle")));
 		setWindowFlags(Qt::Window | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint);
 		setAttribute(Qt::WA_DeleteOnClose);
-		resize(1100, 720);
-		setMinimumSize(760, 560);
+		/* 1280×720 で開き、それより小さくはできないようにする（狭いとレイアウトが崩れるため）。
+		 * ただし画面がそれより狭いとき（表示の拡大率が大きいノートPCなど）は、はみ出さない大きさにする */
+		QSize size(1280, 720);
+		QWidget *ref = parent ? parent : this;
+		if (QScreen *sc = ref->screen())
+			size = size.boundedTo(sc->availableGeometry().size() - QSize(16, 48));
+		setMinimumSize(size);
+		resize(size);
 
-		auto *layout = new QVBoxLayout(this);
-		layout->setContentsMargins(0, 0, 0, 0);
+		box = new QVBoxLayout(this);
+		box->setContentsMargins(0, 0, 0, 0);
 
 		char *page = obs_module_file("web/panel.html");
-		const std::string url = page ? QUrl::fromLocalFile(QString::fromUtf8(page)).toString().toStdString() : "";
+		url = page ? QUrl::fromLocalFile(QString::fromUtf8(page)).toString().toStdString() : "";
 		bfree(page);
 
-		if (g_qcef && !url.empty())
-			cef = g_qcef->create_widget(this, url, nullptr);
-		if (!cef) {
+		if (!createBrowser()) {
 			blog(LOG_WARNING, "[sound-visualizer] 設定画面を表示できませんでした");
 			return;
 		}
-		layout->addWidget(cef);
-
-		connect(cef, &QCefWidget::titleChanged, this, [this](const QString &t) { onTitle(t); });
 
 		/* プレビュー用の音を、1秒に30回ほど送る */
 		audioTimer.setInterval(33);
@@ -161,12 +163,49 @@ protected:
 
 private:
 	QCefWidget *cef = nullptr;
+	QVBoxLayout *box = nullptr;
+	std::string url;
+	int dprRetries = 0; /* 表示の倍率がずれたときに作り直した回数 */
 	QTimer audioTimer;
 	QString current; /* 編集中のソースの uuid */
 	bool ready = false;
 	uint64_t audioSeq = 0; /* プレビューに渡し済みの音の番号 */
 	QString audioSrc;      /* audioSeq がどのソースの番号か */
 	QString lastDir;
+
+	bool createBrowser()
+	{
+		if (!g_qcef || url.empty())
+			return false;
+		cef = g_qcef->create_widget(this, url, nullptr);
+		if (!cef)
+			return false;
+		box->addWidget(cef);
+		connect(cef, &QCefWidget::titleChanged, this, [this](const QString &t) { onTitle(t); });
+		return true;
+	}
+
+	/*
+	 * 画面の表示倍率が違うモニターをつないでいると（例：100%と150%）、ページが別のモニターの倍率で
+	 * 作られてしまうことがある。すると文字や部品が大きく描かれて実質の画面が狭くなり、レイアウトが崩れる。
+	 * ページが知らせてきた倍率がこのウインドウの倍率と違えば、ページを作り直す（今いるモニターの倍率で作られる）。
+	 */
+	bool fixScaleIfNeeded(double pageDpr)
+	{
+		const double want = devicePixelRatioF();
+		if (pageDpr <= 0.0 || std::fabs(pageDpr - want) < 0.01 || dprRetries >= 2)
+			return false;
+		dprRetries++;
+		blog(LOG_INFO, "[sound-visualizer] 設定画面の表示倍率がずれていたので作り直します（%.2f → %.2f）", pageDpr, want);
+		QCefWidget *old = cef;
+		cef = nullptr;
+		box->removeWidget(old);
+		if (obs_browser_qcef_version() >= 2)
+			old->closeBrowser();
+		old->deleteLater(); /* このあと、いま処理中の通知から戻ってから消す */
+		QTimer::singleShot(0, this, [this]() { createBrowser(); });
+		return true;
+	}
 
 	/* ---- プラグイン → パネル ---- */
 	void post(const QJsonObject &msg)
@@ -327,6 +366,8 @@ private:
 		const QString t = m["t"].toString();
 
 		if (t == "hello") {
+			if (fixScaleIfNeeded(m["dpr"].toDouble(0.0)))
+				return;
 			ready = true;
 			sendSources(true);
 		} else if (t == "select") {

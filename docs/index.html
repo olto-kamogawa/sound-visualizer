@@ -384,7 +384,7 @@
 
 <script src="schema.js?v=0fa64860"></script>
 <script src="engine.js?v=05f9b83e"></script>
-<script src="realaudio.js?v=ed7a0980"></script>
+<script src="realaudio.js?v=c42a7910"></script>
 <script>
 	'use strict';
 	/*
@@ -556,7 +556,7 @@
 	if (DEMO) {
 		setTimeout(startMock, 0); // デモ・開発用：OBSにはつながないので、すぐ試作モード＋デモ用の音で始める
 	} else {
-		send({ t: 'hello' });
+		send({ t: 'hello', dpr: window.devicePixelRatio || 1 }); // 表示倍率（ずれていたらプラグインが作り直す）
 		setTimeout(startMock, 1200); // プラグインから返事がなければ試作モード
 	}
 

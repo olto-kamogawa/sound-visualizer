@@ -32,6 +32,15 @@
 	const clamp01 = (x) => Math.max(0, Math.min(1, x));
 	const ema = (cur, x, dt, tau) => cur + (x - cur) * (1 - Math.exp(-dt / tau));
 
+	// キックの高さの帯域（100Hzまでは全部、170Hzに向けてなめらかに弱める）と、キックで伸ばす高さ
+	const KICK_TOP = 0.85;
+	const KICK_SHAPE = Array.from({ length: BINS }, (_, i) => {
+		const f = 40 * Math.pow(400, (i + 0.5) / BINS); // 帯域の並び（40Hz〜16kHz を対数で96等分）
+		const t = Math.max(0, Math.min(1, (170 - f) / 70));
+		return t * t * (3 - 2 * t);
+	});
+	const KICK_BINS = KICK_SHAPE.findIndex((v) => v === 0);
+
 	class RealAudio {
 		constructor() {
 			this.bins = new Float32Array(BINS);
@@ -42,6 +51,7 @@
 
 			// キック
 			this.kick = 0;
+			this.kickT = -99; // 最後に反応した時刻（画面の時計）
 			this.onBeat = false;
 			this.kickPower = 1; // 今のキックの強さ 0〜1（最近いちばん強いキック＝1）。反応の大きさに使う
 			// 拍に合わせる：一定のテンポでキックが続く曲では、次の拍を予測して、拍ちょうどのタイミングで反応する。
@@ -130,10 +140,17 @@
 			this.tickLock();
 
 			// SimAudio と同じ「なめらかに近づく」動き
+			// キックの高さ（〜130Hz）は、キックの瞬間に毎回ほぼ同じ高さまで伸ばす。
+			// この高さはベースの音程（どの音を弾いているか）でも大きさが変わるので、そのままだと
+			// キックのたびに伸び方がばらつき、「だんだん鈍くなってまた戻る」ように見えるため
 			const aUp = 1 - Math.exp(-dt / (0.012 + smooth * 0.09));
 			const aDn = 1 - Math.exp(-dt / (0.3 + smooth * 0.1));
+			// キックから 0.09秒は高さを保ち（バーが伸びきるまで）、そのあと 0.12秒くらいで引く
+			const ks = this.t - this.kickT;
+			const kb = ks < 0 ? 0 : KICK_TOP * (0.75 + 0.25 * this.kickPower) * (ks < 0.09 ? 1 : Math.exp(-(ks - 0.09) / 0.12));
 			for (let i = 0; i < BINS; i++) {
-				const df = this.raw[i] - this.bins[i];
+				const target = i < KICK_BINS ? Math.max(this.raw[i], kb * KICK_SHAPE[i]) : this.raw[i];
+				const df = target - this.bins[i];
 				this.bins[i] += df * (df > 0 ? aUp : aDn);
 			}
 
@@ -315,6 +332,9 @@
 			this.onBeat = true;
 			this.lastBeat++;
 			this.kick = 1;
+			// 低音のバーを伸ばすのは、本物のキック（と、キックで作った拍の予測）のときだけ。
+			// 声などの音の立ち上がりで反応したときは伸ばさない
+			if (this.lastRealKickT === this.at || this.lock.on) this.kickT = this.t;
 			this.kickPower = power;
 		}
 
