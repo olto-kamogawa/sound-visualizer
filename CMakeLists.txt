@@ -43,7 +43,7 @@ set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_nam
 
 # ブラウザ版デモ（docs/）は、設定画面（data/web/panel.html）から作る。ビルドのたびに最新にする
 # ダウンロードボタンの行き先は、ここで変える
-set(SV_DOWNLOAD_URL "https://github.com/olto-kamogawa/sound-visualizer/releases")
+set(SV_DOWNLOAD_URL "https://olto-kamogawa.booth.pm/items/9239565")
 add_custom_target(
   demo-site ALL
   COMMAND
