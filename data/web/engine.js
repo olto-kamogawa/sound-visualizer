@@ -159,11 +159,25 @@
 	function darken(rgb, t) {
 		return rgb.map((x) => Math.round(x * (1 - t)));
 	}
+	// 動きの大きさ＝メリハリ（2026/12/05）：その瞬間いちばん強い帯の高さはそのままに、
+	// ほかの帯を「いちばん強い帯との比」の「動きの大きさ」乗にする。
+	// 1 で今まで通り。上げると静かな帯はより低く（差が開く）、下げるといちばん強い帯に近づいて、ならされる。
+	// 全体を大きくしたいときは「音の感度」を使う
+	function punch(vals, i, o) {
+		const k = o.intensity || 1;
+		const v = Math.max(0, vals[i]);
+		if (k === 1) return v;
+		let top = 0.05;
+		for (let j = 0; j < vals.length; j++) if (vals[j] > top) top = vals[j];
+		return top * Math.pow(Math.min(1, v / top), k);
+	}
 	function clamp01(x) {
 		return Math.max(0, Math.min(1, x));
 	}
 	// 曲の盛り上がり（0.25〜1）
-	function hype(audio) {
+	// サビ・盛り上がりでの光の強まり。「サビで派手にする」がオフ（drop 0）なら、ずっと平常のまま（2026-12-07 OLTO）
+	function hype(audio, o) {
+		if (o && !(o.drop > 0)) return 0.25;
 		return audio.section.name === 'drop' ? 1 : audio.section.name === 'build' ? 0.4 + audio.buildProgress * 0.5 : 0.25;
 	}
 	// サビの演出の強さ（0〜1）。パネルの「サビの派手さ」を掛ける
@@ -173,20 +187,179 @@
 		if (audio.section.name === 'build') return d * audio.buildProgress * 0.35;
 		return 0;
 	}
-	// サビ突入とサビ中のキックで光る「フラッシュ」
+	// サビの入りで一度だけ光る「フラッシュ」。サビ中のキックでは光らせない（毎拍光ると長いサビでうるさくなるため）。
+	// 「キックで光る強さ」を 1 より上げたときだけ、上げたぶんサビ中のキックでも光る
 	function updateFlash(st, audio, o, dt) {
 		if (o.calm) return (st.flash = 0); // 点滅をおさえる：キックやサビ入りで光らせない
+		if (TUNE.flash <= 0) return (st.flash = 0);
 		const b = boost(audio, o);
-		if (audio.sectionChanged && audio.section.name === 'drop') st.flash = 1;
-		else if (audio.onBeat && b > 0.05) st.flash = Math.max(st.flash || 0, 0.35 + b * 0.45);
-		st.flash = Math.max(0, (st.flash || 0) - dt * 3.2);
+		if (audio.sectionChanged && audio.section.name === 'drop') st.flash = Math.min(1, TUNE.flash);
+		else if (TUNE.flash > 1 && audio.onBeat && b > 0.05) st.flash = Math.max(st.flash || 0, Math.min(1, (0.35 + b * 0.45) * (TUNE.flash - 1)));
+		st.flash = Math.max(0, (st.flash || 0) - dt * (st.flash > 0.5 ? 2.2 : 3.2));
 		return st.flash;
+	}
+	function smooth01(a, b, x) {
+		const t = clamp01((x - a) / (b - a));
+		return t * t * (3 - 2 * t);
+	}
+	// サビ用：同じ色のまま明るく・鮮やかにする（t＝0〜1）
+	function brighten(hex, t) {
+		let [r, g, b] = hexToRgb(hex).map((x) => x / 255);
+		const mx = Math.max(r, g, b),
+			mn = Math.min(r, g, b),
+			d = mx - mn;
+		let l = (mx + mn) / 2;
+		let s = d < 1e-4 ? 0 : d / (1 - Math.abs(2 * l - 1));
+		let h = d < 1e-4 ? 0 : mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+		h = (((h * 60) % 360) + 360) % 360;
+		if (d >= 1e-4) s += (1 - s) * 0.6 * t; // 色みのある色だけ濃くする（白・灰色はそのまま）
+		if (l < 0.86) l += (0.86 - l) * 0.7 * t; // 白っぽく明るく
+		const c = (1 - Math.abs(2 * l - 1)) * s,
+			x = c * (1 - Math.abs(((h / 60) % 2) - 1)),
+			m = l - c / 2;
+		const rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h / 60) % 6];
+		return toHex(rgb.map((v) => (v + m) * 255));
+	}
+	function toHex(rgb) {
+		return '#' + rgb.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
+	}
+	// 中央の画像（オービット）を、円の中に丸く切り抜いて描く。描けたら true。
+	// グリッチ・スター・一筆書きのオービットが使う（2026-12-06 点検#4・#26。切り抜き方はネオン・ポップ・クールのオービットと同じ）
+	function centerImage(ctx, st, o, cx, cy, ir) {
+		if (!o.image) {
+			st.img = null;
+			st.imgSrc = '';
+			return false;
+		}
+		if (st.imgSrc !== o.image) {
+			st.imgSrc = o.image;
+			st.img = new Image();
+			st.img.src = o.image;
+		}
+		const im = st.img;
+		if (!(im && im.complete && im.naturalWidth) || ir <= 0) return false;
+		ctx.save();
+		ctx.beginPath();
+		ctx.arc(cx, cy, ir, 0, Math.PI * 2);
+		ctx.clip();
+		// izoom＝拡大率、ix/iy＝画像の中心のずれ（円の直径に対する割合）
+		const sc = Math.max((ir * 2) / im.naturalWidth, (ir * 2) / im.naturalHeight) * (o.izoom || 1);
+		const iw = im.naturalWidth * sc,
+			ih = im.naturalHeight * sc;
+		ctx.drawImage(im, cx + (o.ix || 0) * ir * 2 - iw / 2, cy + (o.iy || 0) * ir * 2 - ih / 2, iw, ih);
+		ctx.restore();
+		return true;
+	}
+
+	/* ---------- サビの演出（全部の形に共通） ----------
+	 * ・入り：光の帯が画面を横切る（1回だけ）。オービットだけ、全体がふわっとふくらむ
+	 * ・サビ中：メインカラーとサブカラーが約1秒かけてなめらかに入れ替わる。毎拍のフラッシュはしない
+	 * ・長く続くと：20秒ほどかけて派手さを6割くらいまで落ち着かせる
+	 * ・少し前（20秒以内）にサビが終わったばかりなら：入りの演出はしない（判定が出たり入ったりしてもうるさくならない）
+	 * ・サビが終わると：色は約1.5秒かけてなめらかに元に戻る
+	 */
+	class SabiFx {
+		constructor() {
+			this.t = 0;
+			this.inT = 0; // 今のサビ（続きも含む）に入ってからの時間
+			this.endT = -1e9; // 最後にサビが終わった時刻
+			this.swap = 0; // 色の入れ替わり（0〜1）
+			this.hitT = 1e9; // 入りの演出からの経過
+			this.fresh = false;
+			this.was = false;
+		}
+		update(audio, o, dt) {
+			this.t += dt;
+			const on = audio.section.name === 'drop';
+			this.fresh = false;
+			if (on && !this.was) {
+				this.fresh = this.t - this.endT > 20;
+				if (this.fresh) {
+					this.inT = 0;
+					this.hitT = 0;
+				}
+			}
+			if (!on && this.was) this.endT = this.t;
+			this.was = on;
+			if (on) this.inT += dt;
+			this.hitT += dt;
+			// 色の入れ替わり：入りは約1秒、戻りは約1.5秒かけて、ゆっくり始まりゆっくり終わる動きで変える
+			const dur = on ? 1.0 : 1.5;
+			// サビが終わっても1秒は待ってから戻し始める（判定が一瞬抜けただけで色が揺れないように）
+			const hold = !on && this.t - this.endT < 1.0;
+			if (!hold) this.swapP = Math.max(0, Math.min(1, (this.swapP || 0) + (on ? dt : -dt) / dur));
+			this.swap = smooth01(0, 1, this.swapP);
+			// 慣れ：12秒をすぎたら、32秒にかけて派手さを 0.6倍まで下げる
+			this.fatigue = 1 - 0.4 * smooth01(12, 32, this.inT);
+		}
+	}
+	// 見た目・動きの細かい調整（設定画面の「見た目の調整」「キックへの反応」。描くたびに設定から更新。1＝今まで通り）
+	//  thick：バーやドットの太さ / lw：線の太さ / fall：ピークの落ちる速さ / bounce：キックで弾む強さ / flash：キックで光る強さ
+	const TUNE = { thick: 1, lw: 1, fall: 1, bounce: 1, flash: 1 };
+	// バーの太さ：すき間の割合 gapR（0〜1）を、太さの設定に合わせて直す
+	function thickGap(gapR) {
+		return 1 - Math.max(0.12, Math.min(0.96, (1 - gapR) * TUNE.thick));
+	}
+	// ネオンの縁（設定「eglow」＝縁の光量。0 で縁なし）：いつも通り全体を光らせたうえで、縁を明るい線でなぞり、白っぽい芯を重ねる
+	// 12-08 OLTO：オン・オフのスイッチ（nedge）を戻した（ポップの「縁をつける」とそろえる）。縁の光量 0 も縁なし
+	// 縁：中はうっすら、形の縁を明るい線でなぞり、芯を白っぽく（ネオン管で形を囲んだ見た目）。
+	// 塗りの色（fillStyle：単色でもグラデーションでも）と光（shadow）は、呼ぶ前に設定しておく
+	// 縁の光の量（「縁を光らせる」nedge がオフなら 0。12-08 OLTO：オン・オフを戻した）
+	function edgeAmt(o) {
+		return o.nedge ? o.eglow || 0 : 0;
+	}
+	const NEON_HALO = { alpha: 0.55, width: 8, blur: 56 }; // 縁のまわりのぼんやりした光（薄さ・線の太さ・にじみの広さ）
+	function neonFill(ctx, path, o, u, rule = 'nonzero') {
+		ctx.fill(path, rule);
+		neonEdge(ctx, path, o, u);
+	}
+	// ネオンの光る縁（縁の光量 eglow）。色は今の fillStyle。バー・ブロック・フレームのラインで共通（2026-12-07）
+	// soft＝映り込み用：白い芯をなくし、にじみを広げてぼんやりさせる（2026-12-07 OLTO）
+	function neonEdge(ctx, path, o, u, soft = false) {
+		const eg = edgeAmt(o);
+		if (eg <= 0) return; // 「縁を光らせる」オフ、または縁の光量 0 ＝ 縁なし
+		const col = o.necolor || ctx.fillStyle; // 縁の光の色（空なら本体と同じ色。12-08 OLTO）
+		ctx.save();
+		if (o.necolor) ctx.shadowColor = o.necolor;
+		ctx.strokeStyle = col;
+		ctx.lineJoin = 'round';
+		ctx.lineWidth = Math.max(1.5, 3.4 * u * TUNE.lw);
+		// 縁の光量（eglow）は本体の光量（glow）と別に決める（2026-12-07 OLTO）。どちらも 0.7（標準）のときは前と同じ見た目
+		const g = o.glow == null ? 1 : o.glow;
+		ctx.globalAlpha *= Math.min(1, eg / 0.35); // 0 に近づくほど縁そのものも薄く（0 で縁なしへ、なめらかにつながる）
+		const base = g > 0.001 ? ctx.shadowBlur / g : 0; // 本体の光量を 1 にしたときのにじみの大きさ
+		// 縁のまわりのぼんやりした光（2026-12-07 OLTO「ネオンライトの雰囲気を少し」）：太めの線を薄く、大きくにじませて下に敷く
+		const a0 = ctx.globalAlpha;
+		ctx.globalAlpha = a0 * NEON_HALO.alpha;
+		ctx.lineWidth = Math.max(2, NEON_HALO.width * u * TUNE.lw);
+		ctx.shadowBlur = NEON_HALO.blur * u * eg * (soft ? 1.8 : 1);
+		ctx.stroke(path);
+		// 縁の太さ 0（中身はいちばん細い 0.5）では光の線を消して、ぼんやりした光だけ残す（2026-12-07 OLTO）。0〜標準のあいだは線が濃くなっていく
+		const lineK = Math.max(0, Math.min(1, (TUNE.lw - 0.5) / 0.5));
+		if (lineK <= 0) {
+			ctx.restore();
+			return;
+		}
+		ctx.globalAlpha = a0 * lineK * (soft ? 0.55 : 1);
+		ctx.lineWidth = Math.max(1.5, 3.4 * u * TUNE.lw);
+		ctx.shadowBlur = Math.max(base, 10 * u) * eg * (soft ? 3 : 1);
+		ctx.stroke(path);
+		ctx.shadowBlur = 0;
+		if (soft) {
+			ctx.restore();
+			return;
+		}
+		ctx.globalAlpha *= 0.9 * Math.min(1, 0.4 + 0.6 * eg / 0.7); // 白い芯も、縁の光量を下げると控えめに
+		ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+		ctx.lineWidth = Math.max(0.75, 1.5 * u * TUNE.lw);
+		ctx.stroke(path);
+		ctx.restore();
 	}
 	// ポップ用：キックでポヨンと弾む倍率（1前後）
 	function popBounce(audio, amount) {
 		if (audio.kick <= 0.001) return 1;
 		const p = -Math.log(audio.kick) / 7; // キックからの経過（拍の割合）
-		return 1 + amount * Math.exp(-p * 5) * Math.cos(p * 22);
+		return 1 + amount * TUNE.bounce * Math.exp(-p * 5) * Math.cos(p * 22);
 	}
 	function roundRect(ctx, x, y, w, h, r) {
 		r = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -282,11 +455,23 @@
 	}
 
 	// ポップ：フチ＋ずらした影で「ステッカー」にする
-	const POP_LINE = 11; // フチの太さ（1080pxあたり）
+	const POP_LINE0 = 11; // フチの太さ（1080pxあたり）
+	let POP_LINE = POP_LINE0; // 線の太さの設定を掛けたもの
 	const POP_SHADOW = [5, 7]; // 影のずれ
 	const POP = { on: true, color: '#ffffff', shadow: false }; // フチのあり/なしと色、影のあり/なし（描くたびに設定から更新）
+	// フチをバーの太さに合わせて細くする倍率（0〜1）。バーで本数を増やしたときにフチばかりにならないように。
+	// 基準（2026/12/05 OLTO）：1920×1080・本数10・バーの太さ1・線の太さ1.5 のときのバーの幅（約115px）。それより細いバーではフチも同じ割合で細くする（太いときは今まで通り）
+	// オービット（バー・ブロック）・ドットメーター・フレーム（角バー・ブロック）も同じ考え方：本数10・バーの太さ1のときの1本（1粒）の幅を基準に、それより細ければフチも同じ割合で細くする（popK）
+	const POP_REF_BW = 115.2;
+	let POP_K = 1;
+	function popFit(bw, u) {
+		return Math.max(0.05, Math.min(1, bw / (POP_REF_BW * u)));
+	}
+	function popK(now, ref) {
+		return Math.max(0.05, Math.min(1, now / ref));
+	}
 	function stickerFill(ctx, path, fill, u, outline = 1) {
-		const lw = POP_LINE * u * outline;
+		const lw = POP_LINE * u * outline * POP_K;
 		if (POP.shadow) {
 			ctx.save();
 			ctx.lineJoin = 'round';
@@ -313,7 +498,7 @@
 	function stickerLine(ctx, x1, y1, x2, y2, color, lw, u) {
 		ctx.save();
 		ctx.lineCap = 'round';
-		ctx.lineWidth = lw + (POP.on ? POP_LINE * u : 0);
+		ctx.lineWidth = lw + (POP.on ? POP_LINE * u * POP_K : 0);
 		if (POP.shadow) {
 			ctx.strokeStyle = 'rgba(30,15,60,0.4)';
 			ctx.beginPath();
@@ -336,11 +521,26 @@
 
 	/* ---------- 形（テーマ） ---------- */
 
+	// ネオンのライン（オービット・フレーム）の「交互」（2026/12/06 OLTO決定・案B）：
+	// 線と塗りはメイン、線のまわりの光（太くうすい線を重ねる）とピークの線をサブにする。メインとサブが同じ色のときは今まで通り
+	const neonLineAlt = (o) => o.style === 'neon' && o.cfill === 'alt' && String(o.color1).toLowerCase() !== String(o.color2).toLowerCase();
+	function neonHalo(ctx, path, color, lw) {
+		ctx.save();
+		ctx.strokeStyle = color;
+		for (const [k, a] of [[10, 0.07], [6.5, 0.1], [4, 0.16], [2.2, 0.3]]) {
+			ctx.globalAlpha = a;
+			ctx.lineWidth = lw * k;
+			ctx.stroke(path);
+		}
+		ctx.restore();
+	}
 	const THEMES = {};
 
 	// クール：中身はほんのり透ける程度、形は輪郭線で見せる
-	const COOL_LW = 1.6; // 輪郭線の太さ（1080pxあたり）
-	const COOL_WAVE_LW = 2.6; // ウェーブの線と水滴は少し太め
+	const COOL_LW0 = 1.6; // 輪郭線の太さ（1080pxあたり）
+	const COOL_WAVE_LW0 = 2.6; // ウェーブの線と水滴は少し太め
+	let COOL_LW = COOL_LW0,
+		COOL_WAVE_LW = COOL_WAVE_LW0; // 線の太さの設定を掛けたもの
 	function outline(ctx, path, rgb, u, k = 1, fillA = 0.08, rule = 'nonzero') {
 		ctx.save();
 		ctx.lineJoin = 'miter';
@@ -381,6 +581,17 @@
 		ctx.restore();
 	}
 	// 中心(cx,cy)から角度 a の向きに、r0〜r1 まで伸びる幅 w の長方形
+	// 円の中心から外へ向かう、両端が丸い棒（丸い線端の線と同じ形）。ネオンの縁を光らせても、バーの丸い端を保つため（2026-12-07）
+	function radialCapsule(cx, cy, a, r0, r1, w) {
+		const c = Math.cos(a),
+			s = Math.sin(a),
+			h = w / 2;
+		const p = new Path2D();
+		p.arc(cx + c * r1, cy + s * r1, h, a - Math.PI / 2, a + Math.PI / 2);
+		p.arc(cx + c * r0, cy + s * r0, h, a + Math.PI / 2, a + Math.PI * 1.5);
+		p.closePath();
+		return p;
+	}
 	function radialRect(cx, cy, a, r0, r1, w) {
 		const c = Math.cos(a),
 			s = Math.sin(a),
@@ -396,8 +607,12 @@
 	}
 
 	// バーの形：丸 / 四角 / ブロック。未設定ならスタイルに合わせる（ポップは丸、ほかは四角）
+	// スタイルが選べる形を決めている場合（bshapes）は、その中から選ぶ
 	function barShape(o) {
-		return o.bshape || (o.style === 'pop' ? 'round' : 'square');
+		const st = STYLES[o.style] || {};
+		let s = o.bshape || st.bshape || (o.style === 'pop' ? 'round' : 'square');
+		if (st.bshapes && !st.bshapes.includes(s)) s = st.bshapes[0];
+		return s;
 	}
 	function blockStep(bw, u) {
 		return Math.max(4 * u, Math.min(28 * u, bw * 0.55)); // ブロック1個ぶんの高さ（すき間込み）
@@ -443,7 +658,7 @@
 	// 1. バー
 	THEMES.bars = {
 		label: 'バー',
-		desc: '定番のスペクトラム。サビで高く、明るく',
+		desc: '定番の形です。サビで高く、明るくなります',
 		create() {
 			return { peaks: new Float32Array(256), peakVel: new Float32Array(256), flash: 0, shift: 0 };
 		},
@@ -452,13 +667,13 @@
 			const u = Math.min(w, h) / 1080;
 			const n = o.count,
 				vals = audio.sample(n);
-			const hy = hype(audio),
+			const hy = hype(audio, o),
 				bo = boost(audio, o),
 				fl = updateFlash(st, audio, o, dt);
 			const style = o.style;
 			const shape = barShape(o);
 			const showPeaks = o.peaks !== false;
-			const gapR = style === 'cool' ? 0.34 : style === 'pop' ? 0.4 : 0.28;
+			const gapR = thickGap(style === 'cool' ? 0.34 : style === 'pop' ? 0.4 : 0.28);
 			const slot = w / n,
 				gap = Math.max(1, slot * gapR),
 				bw = slot - gap;
@@ -470,13 +685,13 @@
 			// ピーク
 			const heights = new Float32Array(n);
 			for (let i = 0; i < n; i++) {
-				const v = Math.min(1, vals[i] * o.intensity);
+				const v = Math.min(1, punch(vals, i, o));
 				heights[i] = Math.max(style === 'cool' ? 1.5 * u : 2, v * maxH * bounce);
 				if (heights[i] > st.peaks[i]) {
 					st.peaks[i] = heights[i];
 					st.peakVel[i] = 0;
 				} else {
-					st.peakVel[i] += 600 * u * dt;
+					st.peakVel[i] += 600 * u * dt * TUNE.fall * TUNE.fall;
 					st.peaks[i] = Math.max(0, st.peaks[i] - st.peakVel[i] * dt);
 				}
 			}
@@ -517,30 +732,39 @@
 					g.addColorStop(1, rgba(c, 0.35));
 					ctx.fillStyle = g;
 					ctx.shadowColor = rgba(c, 0.9);
-					ctx.fill(barPath(shape, style, x, base, bw, bh, o.mirror, u));
+					neonFill(ctx, barPath(shape, style, x, base, bw, bh, o.mirror, u), o, u);
 					ctx.fillStyle = rgba(lighten(c, 0.3), 0.95);
 					if (showPeaks && shape === 'blocks') {
-						if (st.peaks[i] > bh + blockStep(bw, u) * 0.5) ctx.fill(blockPeakPath(x, base, bw, st.peaks[i], o.mirror, u));
+						if (st.peaks[i] > bh + blockStep(bw, u) * 0.5) neonFill(ctx, blockPeakPath(x, base, bw, st.peaks[i], o.mirror, u), o, u);
 					} else if (showPeaks && shape === 'square') {
-						ctx.fill(squarePeakPath(x, base, bw, st.peaks[i], o.mirror, u, style));
+						neonFill(ctx, squarePeakPath(x, base, bw, st.peaks[i], o.mirror, u, style), o, u);
 					} else if (showPeaks) {
 						ctx.fillRect(x, base - st.peaks[i] - 6 * u, bw, 3 * u);
 						if (o.mirror) ctx.fillRect(x, base + st.peaks[i] + 3 * u, bw, 3 * u);
 					}
 				}
 				ctx.restore();
-				if (!o.mirror && o.quality !== 'low') {
+				if (!o.mirror && o.reflect !== false && o.quality !== 'low') {
 					ctx.save();
 					ctx.globalAlpha = 0.18;
 					ctx.scale(1, -1);
 					ctx.translate(0, -2 * base);
+					const edge = edgeAmt(o) > 0; // 縁の光量があるときは、映り込みにも同じ縁を付ける（本体と映り込みで太さがそろうように。2026-12-07 OLTO）
 					for (let i = 0; i < n; i++) {
-						ctx.fillStyle = rgba(colorAt(i), 1);
-						ctx.fillRect(i * slot + gap / 2, base - heights[i] * 0.35, bw, heights[i] * 0.35);
+						const c = rgba(colorAt(i), 1);
+						// 映り込みも本体と同じバーの形（丸・四角・ブロック）で描く（2026-12-07 OLTO）
+						const p = barPath(shape, style, i * slot + gap / 2, base, bw, heights[i] * 0.35, false, u);
+						ctx.fillStyle = c;
+						ctx.fill(p);
+						if (edge) {
+							ctx.shadowColor = c;
+							neonEdge(ctx, p, o, u, true);
+						}
 					}
 					ctx.restore();
 				}
 			} else if (style === 'pop') {
+				POP_K = popFit(bw, u); // フチをバーの幅に合わせる（このバーを描き終えたら 1 に戻す）
 				for (let i = 0; i < n; i++) {
 					const bh = heights[i],
 						x = i * slot + gap / 2;
@@ -566,6 +790,7 @@
 					p.arc(x, y, r, 0, Math.PI * 2);
 					stickerFill(ctx, p, pc, u, 0.5);
 				}
+				POP_K = 1;
 			} else {
 				// クール：輪郭線のバー。一番鳴っている所とピークだけ差し色
 				const accent = hexToRgb(o.color2),
@@ -612,7 +837,7 @@
 	// 2. オービット：中央のアイコンを囲む。バー / 区切られた弧
 	THEMES.orbit = {
 		label: 'オービット',
-		desc: 'アイコンや立ち絵の周りを囲む。キックで波紋',
+		desc: 'アイコンや立ち絵のまわりを囲みます。回転させることもできます',
 		create() {
 			return { rings: [], rot: 0, img: null, imgSrc: null, flash: 0, apeaks: new Float32Array(256), apT: new Float32Array(256) };
 		},
@@ -622,13 +847,13 @@
 			const u = Math.min(w, h) / 1080;
 			const cx = w / 2,
 				cy = h / 2;
-			const hy = hype(audio),
+			const hy = hype(audio, o),
 				bo = boost(audio, o),
 				fl = updateFlash(st, audio, o, dt);
 			const glow = style === 'neon' ? o.glow : 0;
 			const pad = Math.min(w, h) * (style === 'pop' ? 0.04 : 0.015 + 0.035 * glow);
 			const maxR = Math.min(w, h) / 2 - pad;
-			const R = maxR * 0.36;
+			const R = maxR * (o.orad == null ? 0.36 : o.orad); // 中央の円の大きさ（設定「orad」。外周に対する割合。周りの形はその外側の残りに収める）
 			const bounce = style === 'pop' ? popBounce(audio, 0.08 + 0.1 * bo) : 1;
 			// 中央の円の脈：キックだけで「ドン」と膨らむ（強いキックほど大きく）。ベースの鳴り方では動かさない
 			// （ベースは周りの形が表しているので、円まで動くと何に合わせているのか分からなくなる）
@@ -636,7 +861,7 @@
 			const thump = audio.kick * kp;
 			const pulse = (1 + (thump * (0.09 + 0.11 * bo) + fl * 0.04 * bo) * o.intensity * (style === 'cool' ? 0.4 : 1)) * bounce;
 			const core = R * Math.min(pulse, 1.3);
-			if (o.spin) st.rot += dt * (0.08 + 0.25 * hy + 0.9 * bo) * (style === 'cool' ? 0.5 : 1);
+			if (o.spin) st.rot += dt * (0.08 + 0.25 * hy + 0.9 * bo) * (style === 'cool' ? 0.5 : 1) * (o.ospeed == null ? 1 : o.ospeed); // 回転の速さ（設定「ospeed」）
 
 			// 波紋
 			if (audio.onBeat && (style !== 'pop' || bo > 0.05 || audio.lastBeat % 2 === 0))
@@ -665,11 +890,7 @@
 					ctx.globalAlpha = Math.min(1, edge * 1.2);
 					ctx.beginPath();
 					ctx.arc(cx, cy, Math.min(rr, maxR - lw), 0, Math.PI * 2);
-					if (POP.on) {
-						ctx.lineWidth = lw + 7 * u;
-						ctx.strokeStyle = POP.color;
-						ctx.stroke();
-					}
+					// 波紋には白フチをつけない（細い輪だとフチばかりで白く見えるため・2026/12/05 OLTO）
 					ctx.lineWidth = lw;
 					ctx.strokeStyle = rgba(popAccent(o), 1);
 					ctx.stroke();
@@ -690,6 +911,7 @@
 			if (o.oshape === 'arcs') this.arcs(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo);
 			else if (o.oshape === 'line') this.line(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo, pad);
 			else this.bars(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo, hy, pad);
+			POP_K = 1; // 中央の円のフチはいつも通り
 
 			// 中央
 			if (o.image && st.imgSrc !== o.image) {
@@ -802,19 +1024,40 @@
 			const half = n / 2,
 				vals = levelBands(st, audio.sample(half), dt, 1);
 			const lwBase = Math.max(2, ((Math.PI * 2 * r0) / n) * 0.55);
-			const lw = style === 'cool' ? Math.max(4 * u, lwBase * 0.8) : style === 'pop' ? lwBase * 0.9 : lwBase;
+			const lw = Math.min(lwBase * 1.7, (style === 'cool' ? Math.max(4 * u, lwBase * 0.8) : style === 'pop' ? lwBase * 0.9 : lwBase) * TUNE.thick);
 			// 線の端の丸み（ポップは白フチも）のぶん外側から描き始め、外側も同じだけ短くする
-			const capExt = style === 'cool' ? 0 : style === 'pop' ? (lw + POP_LINE * u) / 2 : lw / 2;
+			if (style === 'pop') {
+				// フチを線の太さに合わせる（基準：本数10＝16本・バーの太さ1）
+				POP_K = popK(lw, Math.max(2, ((Math.PI * 2 * r0) / 16) * 0.55) * 0.9);
+			}
+			const capExt = style === 'cool' ? 0 : style === 'pop' ? (lw + POP_LINE * u * POP_K) / 2 : lw / 2;
 			const start = r0 + capExt;
 			const len = Math.max(2 * u, lenMax - 2 * capExt);
 			ctx.save();
 			ctx.lineCap = style === 'cool' ? 'butt' : 'round';
 			if (style === 'neon') ctx.shadowBlur = Math.min(pad, (6 + 16 * hy + 20 * fl * bo) * o.glow);
+			// ピーク：バーの先に小さな形を浮かべ、一番伸びた所に少し残してから、円に向かって落とす
+			if (!st.obPk || st.obPk.length !== n) {
+				st.obPk = new Float32Array(n);
+				st.obPv = new Float32Array(n);
+			}
+			const pkA = new Float32Array(n),
+				pkC = [];
 			for (let i = 0; i < n; i++) {
 				const k = i < half ? i : n - 1 - i;
-				const v = Math.min(1, vals[k] * o.intensity);
+				const v = Math.min(1, punch(vals, k, o));
 				const a = (i / n) * Math.PI * 2 + st.rot;
 				const r1 = start + 2 * u + v * len;
+				const ext = r1 - start;
+				if (ext >= st.obPk[i]) {
+					st.obPk[i] = ext;
+					st.obPv[i] = 0;
+				} else {
+					st.obPv[i] += 420 * u * dt * TUNE.fall * TUNE.fall;
+					st.obPk[i] = Math.max(ext, st.obPk[i] - st.obPv[i] * dt);
+				}
+				pkA[i] = a;
+				pkC.push(pcol(o, k / (half - 1), k));
 				const c = lighten(pcol(o, k / (half - 1), k), fl * bo * (style === 'pop' ? 0.3 : 0.5));
 				const x1 = cx + Math.cos(a) * start,
 					y1 = cy + Math.sin(a) * start,
@@ -838,11 +1081,41 @@
 				}
 				ctx.strokeStyle = rgba(c, 1);
 				ctx.shadowColor = rgba(c, 1);
+				if (edgeAmt(o) > 0) {
+					ctx.fillStyle = rgba(c, 1);
+					neonFill(ctx, radialCapsule(cx, cy, a, start, r1, lw), o, u); // 縁の光量を上げても丸い端のまま（2026-12-07 OLTO）
+					continue;
+				}
 				ctx.lineWidth = lw;
 				ctx.beginPath();
 				ctx.moveTo(x1, y1);
 				ctx.lineTo(x2, y2);
 				ctx.stroke();
+			}
+			if (o.peaks !== false) {
+				const pr = Math.max(1.5 * u, lw * 0.42); // 点の大きさ
+				const gap = (style === 'pop' ? 7 : 5) * u + pr; // バーの先とのすき間
+				for (let i = 0; i < n; i++) {
+					const a = pkA[i],
+						r = Math.min(lenMax + r0 + 6 * u, start + st.obPk[i] + gap + (style === 'pop' ? POP_LINE * u * POP_K * 0.5 : 0));
+					const x = cx + Math.cos(a) * r,
+						y = cy + Math.sin(a) * r;
+					const c = lighten(pkC[i], 0.55);
+					if (style === 'pop') {
+						const p = new Path2D();
+						p.arc(x, y, pr, 0, Math.PI * 2);
+						stickerFill(ctx, p, rgba(lighten(pkC[i], 0.75), 1), u, 0.5);
+					} else if (style === 'cool') {
+						// 短い線（円の向きに沿った小さな板）
+						outline(ctx, radialRect(cx, cy, a, r - 1.5 * u, r + 1.5 * u, lw), o.cfill === 'grad' ? hexToRgb(o.color1) : hexToRgb(o.color2), u, 1.2, 0.25);
+					} else {
+						ctx.shadowColor = rgba(c, 1);
+						ctx.fillStyle = rgba(c, 0.95);
+						ctx.beginPath();
+						ctx.arc(x, y, pr, 0, Math.PI * 2);
+						ctx.fill();
+					}
+				}
 			}
 			ctx.restore();
 		},
@@ -858,10 +1131,41 @@
 			const pts = [];
 			for (let i = 0; i < n; i++) {
 				const k = i < half ? i : n - 1 - i;
-				const v = Math.min(1, vals[k] * o.intensity);
+				const v = Math.min(1, punch(vals, k, o));
 				const a = (i / n) * Math.PI * 2 + st.rot - Math.PI / 2;
 				const r = base + v * lenMax * 0.95;
 				pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+				// ピーク（外側の細い線）：一番伸びた所に少し残してから、ゆっくり内側へ縮める
+				if (!st.olPk || st.olPk.length !== n) {
+					st.olPk = new Float32Array(n);
+					st.olPv = new Float32Array(n);
+				}
+				const ext = v * lenMax * 0.95;
+				if (ext >= st.olPk[i]) {
+					st.olPk[i] = ext;
+					st.olPv[i] = 0;
+				} else {
+					st.olPv[i] += 300 * u * dt * TUNE.fall * TUNE.fall;
+					st.olPk[i] = Math.max(ext, st.olPk[i] - st.olPv[i] * dt);
+				}
+			}
+			const pkPath = new Path2D();
+			if (o.peaks !== false) {
+				const off = (style === 'pop' ? 9 : 5) * u + (style === 'pop' && POP.on ? POP_LINE * u * 0.5 : 0);
+				const pp = [];
+				for (let i = 0; i < n; i++) {
+					const a = (i / n) * Math.PI * 2 + st.rot - Math.PI / 2;
+					const r = base + st.olPk[i] + off;
+					pp.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+				}
+				const pm = (i) => [(pp[i][0] + pp[(i + 1) % n][0]) / 2, (pp[i][1] + pp[(i + 1) % n][1]) / 2];
+				const q0 = pm(n - 1);
+				pkPath.moveTo(q0[0], q0[1]);
+				for (let i = 0; i < n; i++) {
+					const q1 = pm(i);
+					pkPath.quadraticCurveTo(pp[i][0], pp[i][1], q1[0], q1[1]);
+				}
+				pkPath.closePath();
 			}
 			const contour = new Path2D();
 			const mid = (i) => [(pts[i][0] + pts[(i + 1) % n][0]) / 2, (pts[i][1] + pts[(i + 1) % n][1]) / 2];
@@ -884,6 +1188,19 @@
 
 			ctx.save();
 			ctx.lineJoin = 'round';
+			if (o.peaks !== false) {
+				// ピークの線：本体より細く、薄く
+				ctx.save();
+				ctx.strokeStyle = style === 'pop' ? (POP.on ? POP.color : o.color2) : neonLineAlt(o) ? o.color2 : g;
+				ctx.globalAlpha = style === 'pop' ? 0.85 : 0.5;
+				ctx.lineWidth = Math.max(1, (style === 'pop' ? 3 : 1.4) * u * TUNE.lw);
+				if (style === 'neon') {
+					ctx.shadowBlur = Math.min(pad, 8 * o.glow);
+					ctx.shadowColor = o.color1;
+				}
+				ctx.stroke(pkPath);
+				ctx.restore();
+			}
 			if (style === 'pop') {
 				if (POP.shadow) {
 					ctx.save();
@@ -900,15 +1217,21 @@
 				ctx.fillStyle = g;
 				ctx.fill(band, 'evenodd');
 			} else if (style === 'neon') {
+				const na = neonLineAlt(o),
+					lw = (2.5 + 1.5 * fl * bo) * u * TUNE.lw;
 				ctx.shadowBlur = Math.min(pad, (8 + 24 * fl * bo) * o.glow);
 				ctx.globalAlpha = 0.22 + 0.15 * bo;
-				ctx.fillStyle = g;
+				ctx.fillStyle = na ? o.color1 : g;
 				ctx.fill(band, 'evenodd');
+				if (na) neonHalo(ctx, contour, o.color2, lw);
 				ctx.globalAlpha = 1;
-				ctx.strokeStyle = g;
+				ctx.strokeStyle = na ? o.color1 : g;
 				ctx.shadowColor = o.color1;
-				ctx.lineWidth = (2.5 + 1.5 * fl * bo) * u;
+				ctx.lineWidth = lw;
 				ctx.stroke(contour);
+				// 縁の光量：バー・フレームのラインと同じ光る縁を、塗った帯のまわりに付ける（2026-12-08 OLTO「線の形も縁の光量・縁の太さに」）
+				ctx.fillStyle = na ? o.color1 : g;
+				neonEdge(ctx, band, o, u);
 			} else {
 				const coolK = 1 + 0.5 * bo + 0.5 * fl * bo;
 				if (o.cfill === 'grad') {
@@ -924,26 +1247,29 @@
 
 		arcs(ctx, cx, cy, r0, lenMax, audio, o, st, dt, u, fl, bo) {
 			const style = o.style;
-			const sectors = Math.max(16, Math.min(style === 'pop' ? 40 : 72, Math.floor(o.count / (style === 'pop' ? 3 : 2)) * 2));
+			// ポップ：本数に合わせてマスを増やす（2026-12-06 点検#14。今までは40で頭打ちだった。初期値の本数64で今まで通りの40）
+			const sectors = style === 'pop' ? Math.max(16, Math.min(80, Math.round(o.count * 0.3125) * 2)) : Math.max(16, Math.min(72, Math.floor(o.count / 2) * 2));
 			const half = sectors / 2,
 				vals = levelBands(st, audio.sample(half), dt, 1);
 			const S = style === 'cool' ? 12 : style === 'pop' ? 6 : 9; // 1本あたりのマスの数
 			const segH = lenMax / S;
 			const gapR = segH * (style === 'cool' ? 0.45 : style === 'pop' ? 0.34 : 0.3);
 			const span = (Math.PI * 2) / sectors;
-			const gapA = span * (style === 'pop' ? 0.26 : style === 'cool' ? 0.4 : 0.22);
+			const gapA = span * thickGap(style === 'pop' ? 0.26 : style === 'cool' ? 0.4 : 0.22);
+			// ポップのフチをマスの幅に合わせる（基準：本数10＝16区切り・バーの太さ1）
+			if (style === 'pop') POP_K = popK(span - gapA, ((Math.PI * 2) / 16) * (1 - 0.26));
 
 			const lit = new Int32Array(sectors);
 			for (let i = 0; i < sectors; i++) {
 				const k = i < half ? i : sectors - 1 - i;
-				const v = Math.min(1, vals[k] * o.intensity);
+				const v = Math.min(1, punch(vals, k, o));
 				lit[i] = Math.round(v * S);
 				if (lit[i] >= st.apeaks[i]) {
 					st.apeaks[i] = lit[i];
 					st.apT[i] = 0;
 				} else {
 					st.apT[i] += dt;
-					if (st.apT[i] > 0.3) st.apeaks[i] = Math.max(lit[i], st.apeaks[i] - dt * 10);
+					if (st.apT[i] > 0.3 / TUNE.fall) st.apeaks[i] = Math.max(lit[i], st.apeaks[i] - dt * 10 * TUNE.fall);
 				}
 			}
 			const seg = (p, i, j) => {
@@ -979,7 +1305,7 @@
 					ctx.shadowBlur = (8 + 20 * fl * bo) * o.glow;
 					ctx.shadowColor = rgba(c, 1);
 					ctx.fillStyle = rgba(c, 1);
-					ctx.fill(p);
+					neonFill(ctx, p, o, u);
 					ctx.restore();
 				} else {
 					// グラデーション：内側の段がサブ、外側の段ほどメイン
@@ -1015,7 +1341,7 @@
 	// 3. ドットメーター
 	THEMES.dots = {
 		label: 'ドットメーター',
-		desc: 'LEDのような点が音の大きさだけ点灯。どの音が鳴っているか一目でわかる',
+		desc: 'LEDのような点が、音の大きさのぶんだけ光ります',
 		create() {
 			return { peaks: new Float32Array(128), peakT: new Float32Array(128), flash: 0 };
 		},
@@ -1035,19 +1361,21 @@
 			const rows = Math.max(1, Math.floor((h * 0.94) / cell));
 			const top = (h - rows * cell) / 2;
 			const vals = audio.sample(cols);
-			const bounce = style === 'pop' ? popBounce(audio, 0.18 + 0.12 * bo) : 1 + audio.kick * 0.12 * (0.5 + bo);
-			const rad = cell * (style === 'pop' ? 0.36 : 0.34) * (style === 'cool' ? 1 : bounce);
-			const sq = cell * 0.3; // クールの四角の半分の大きさ
+			const bounce = style === 'pop' ? popBounce(audio, 0.18 + 0.12 * bo) : 1 + audio.kick * 0.12 * (0.5 + bo) * TUNE.bounce;
+			const rad = Math.min(cell * 0.49, cell * (style === 'pop' ? 0.36 : 0.34) * TUNE.thick) * (style === 'cool' ? 1 : bounce);
+			const sq = Math.min(cell * 0.47, cell * 0.3 * TUNE.thick); // クールの四角の半分の大きさ
+			// ポップのフチを粒の大きさに合わせる（基準：本数10＝いちばん大きい粒の密度・バーの太さ1）
+			if (style === 'pop') POP_K = popK(Math.min(cell * 0.49, cell * 0.36 * TUNE.thick), Math.sqrt((w * h) / (1920 * 1080)) * (1920 / 12) * 0.36);
 			const lit = new Int32Array(cols);
 			for (let c = 0; c < cols; c++) {
-				const v = Math.min(1, vals[c] * o.intensity * (0.9 + 0.15 * bo));
+				const v = Math.min(1, punch(vals, c, o) * (0.9 + 0.15 * bo));
 				lit[c] = Math.round(v * rows);
 				if (lit[c] >= st.peaks[c]) {
 					st.peaks[c] = lit[c];
 					st.peakT[c] = 0;
 				} else {
 					st.peakT[c] += dt;
-					if (st.peakT[c] > 0.35) st.peaks[c] = Math.max(lit[c], st.peaks[c] - dt * 14);
+					if (st.peakT[c] > 0.35 / TUNE.fall) st.peaks[c] = Math.max(lit[c], st.peaks[c] - dt * 14 * TUNE.fall);
 				}
 			}
 			const pos = (c, r) => [(c + 0.5) * cell, top + (rows - r - 0.5) * cell];
@@ -1084,7 +1412,7 @@
 					ctx.shadowBlur = (cell * 0.5 + cell * 1.2 * fl * bo) * o.glow;
 					ctx.shadowColor = rgba(col, 1);
 					ctx.fillStyle = rgba(col, 1);
-					ctx.fill(p);
+					neonFill(ctx, p, o, u);
 					ctx.restore();
 				} else {
 					// グラデーション：下の段がサブ、上の段ほどメイン
@@ -1176,7 +1504,7 @@
 
 	THEMES.frame = {
 		label: 'フレーム',
-		desc: '四角い枠の周りにバー。立ち絵やカメラ、ゲーム画面の枠に',
+		desc: '四角い枠のまわりにバーが並びます',
 		create() {
 			return { flash: 0 };
 		},
@@ -1216,6 +1544,19 @@
 					H = W / ratio;
 				}
 			}
+			// 伸びる向き（fdir）：外側（今まで通り）／内側／両側。枠線の位置は向きに合わせて動かす
+			// 外側＝今まで通り内側に下げる／内側＝ソースの端ぎりぎり／両側＝外側に半分の長さが収まる位置。バーの長さの基準（m）は変えない
+			// 2026/12/05 OLTO判断：レイアウトが崩れやすいので内側・両側は一旦なし。いつも外側（下の内側・両側の処理は残してある）
+			const fdir = 'out';
+			if (fdir !== 'out') {
+				const cap0 = style === 'pop' ? (POP_LINE * u) / 2 : 0;
+				const bh0 = (style === 'pop' ? (14 + POP_LINE / 2) : style === 'cool' ? 1 : 5) * u;
+				const gap0 = bh0 + cap0 + (style === 'pop' ? 8 : 6) * u;
+				const room = Math.max(4 * u, m - gap0 - cap0 - 4 * u);
+				const mN = fdir === 'in' ? bh0 + cap0 + 4 * u : m - room / 2;
+				W += 2 * (m - mN);
+				H += 2 * (m - mN);
+			}
 			const x0 = (w - W) / 2,
 				y0 = (h - H) / 2;
 			const rr = Math.min(W, H) * (style === 'cool' ? 0.015 : style === 'pop' ? 0.08 : 0.06);
@@ -1232,14 +1573,20 @@
 			const onEdges = fshape0 === 'square' || fshape0 === 'blocks';
 			const straightLen = 2 * (W - 2 * rr) + 2 * (H - 2 * rr);
 			const pitch = (onEdges ? straightLen : per) / n;
-			const lw = Math.max(style === 'cool' ? 3 : 2, pitch * (style === 'cool' ? 0.5 : style === 'pop' ? 0.55 : 0.5));
+			const lw = Math.max(style === 'cool' ? 3 : 2, Math.min(pitch * 0.92, pitch * (style === 'cool' ? 0.5 : style === 'pop' ? 0.55 : 0.5) * TUNE.thick));
 			// 線の端の丸み（ポップは白フチも）が内側に張り出すぶんを計算に入れて、枠にめり込まないようにする
 			const fshape = o.fshape || 'square';
+			// ポップのフチをバーの太さに合わせる（基準：本数10＝48本・バーの太さ1。ラインは対象外）
+			if (style === 'pop' && fshape !== 'line') {
+				const pRef = (onEdges ? straightLen : per) / 48;
+				POP_K = popK(lw, Math.max(2, Math.min(pRef * 0.92, pRef * 0.55)));
+			}
 			const capExt = style === 'pop' ? (POP_LINE * u) / 2 : 0; // ポップは白フチのぶんだけ外へ
 			const borderHalf = (style === 'pop' ? (14 + POP_LINE / 2) : style === 'cool' ? 1 : 5) * u;
 			const gap = borderHalf + capExt + (style === 'pop' ? 8 : 6) * u;
 			const avail = Math.max(4 * u, m - gap - capExt - 4 * u);
 			const lenMax = avail * (0.7 + 0.25 * bo) * (style === 'pop' ? 0.8 : 1);
+			const lenSide = fdir === 'both' ? lenMax / 2 : lenMax; // 両側は片側が半分
 
 			// 枠（ポップは先に描いてバーを上に重ねる）
 			const frameStroke = () => {
@@ -1279,6 +1626,11 @@
 					roundRect(ctx, x0, y0, W, H, rr);
 					ctx.stroke();
 					// 四隅のL字（枠の内側に置いて、外側のバーと重ならないようにする）。角は枠と同じ丸み
+					// 内側・両側に伸ばすときは内側のバーと重なるので描かない
+					if (fdir !== 'out') {
+						ctx.restore();
+						return;
+					}
 					ctx.lineWidth = Math.max(1, COOL_LW * u * 1.2);
 					ctx.strokeStyle = rgba(hexToRgb(o.cfill === 'grad' ? o.color1 : o.color2), 0.95);
 					ctx.lineCap = 'butt';
@@ -1305,8 +1657,8 @@
 			const addBar = (p, t, corner) => {
 				// t: 下の中央から一周した位置（0〜1）。下の中央が低音、上の中央が高音
 				const k = Math.min(half - 1, Math.round((t <= 0.5 ? t * 2 : (1 - t) * 2) * (half - 1)));
-				const v = Math.min(1, vals[k] * o.intensity);
-				const len = 3 * u + v * lenMax * bounce;
+				const v = Math.min(1, punch(vals, k, o));
+				const len = 3 * u + v * lenSide * bounce;
 				const c = lighten(pcol(o, k / (half - 1), bars.length), fl * bo * (style === 'pop' ? 0.3 : 0.6));
 				bars.push({ p, v, len, c, k, corner, idx: bars.length });
 			};
@@ -1315,7 +1667,7 @@
 				const sw = W - 2 * rr,
 					sh = H - 2 * rr;
 				// 左下の角の終わりから一周：下 → 右下の角 → 右 → 右上 → 上 → 左上 → 左 → 左下
-				const fan = fshape0 === 'blocks'; // ブロックは角に扇形を並べてつなげる
+				const fan = fshape0 === 'blocks' && fdir === 'out'; // ブロックは角に扇形を並べてつなげる（内側・両側では角に置かない）
 				const arcLen = fan ? (Math.PI / 2) * rr : 0;
 				const loopLen = straightLen + 4 * arcLen;
 				const parts = [
@@ -1357,6 +1709,33 @@
 			} else {
 				for (let i = 0; i < n; i++) addBar(roundRectPoint(x0, y0, W, H, rr, i / n), i / n);
 			}
+			// 内側・両側：内側に伸びるバーを並べ直す（side＝1が外側、-1が内側）
+			// 内側のバーは、四隅を大きな丸み（Rb＝内側に伸びる長さより大きい半径）でまわるように並べる。
+			// 枠の角の向きのまま内側へ伸ばすと、本数が多いときに角でバーが重なったり、ラインが交差して崩れるため。
+			// 角の部分は角の丸みの中心へ向かう扇形のバーにして、辺から角へなめらかにつなぐ
+			for (const b of bars) b.side = 1;
+			let Rb = rr;
+			if (fdir !== 'out' && fshape !== 'line') {
+				// 角バー・ブロック：枠の角の向きのまま裏返す（四隅を大きくまわすと、縁とバーの間が角だけ離れて不自然なため・2026/12/05 OLTO）
+				const flip = (b) => ({ ...b, p: { ...b.p, nx: -b.p.nx, ny: -b.p.ny }, corner: null, side: -1 });
+				if (fdir === 'in') for (let i = 0; i < bars.length; i++) bars[i] = flip(bars[i]);
+				else for (const b of bars.slice()) bars.push(flip(b));
+			} else if (fdir !== 'out') {
+				// ライン：内側の波は四隅を大きな丸みでまわし、角で交差しないようにする
+				Rb = Math.max(rr, Math.min(Math.min(W, H) / 2 - 1, rr + gap + lenSide * (style === 'pop' ? 1.4 : 1.05) + 4 * u));
+				const perB = 2 * (W - 2 * Rb) + 2 * (H - 2 * Rb) + 2 * Math.PI * Rb;
+				const cntB = fshape === 'line' ? n : Math.max(8, Math.round(perB / pitch));
+				const start = bars.length;
+				for (let i = 0; i < cntB; i++) {
+					const t = (i + 0.5) / cntB;
+					const q = roundRectPoint(x0, y0, W, H, Rb, t);
+					const onArc = Math.abs(q.nx) > 1e-3 && Math.abs(q.ny) > 1e-3;
+					const cr = onArc ? { cx: q.x - q.nx * Rb, cy: q.y - q.ny * Rb, a: Math.atan2(q.ny, q.nx), hw: lw / 2 / Rb, R: Rb, inner: true } : null;
+					addBar({ x: q.x, y: q.y, nx: -q.nx, ny: -q.ny }, t, cr);
+				}
+				for (let i = start; i < bars.length; i++) bars[i].side = -1;
+				if (fdir === 'in') bars.splice(0, start);
+			}
 			const coolRGB = (b) => (b.v > 0.8 && bo > 0.1 ? hexToRgb(o.color2) : altCol(o, b.idx));
 			const barColor = (b) => (style === 'cool' ? rgba(coolRGB(b), 0.85) : rgba(b.c, 1));
 			const coolK = 1 + 0.5 * bo + 0.5 * fl * bo;
@@ -1369,9 +1748,10 @@
 				const mk = () => {
 					if (b.corner) {
 						const cr = b.corner;
-						return ctx.createRadialGradient(cr.cx, cr.cy, rr + gap, cr.cx, cr.cy, rr + gap + lenMax);
+						if (cr.inner) return ctx.createRadialGradient(cr.cx, cr.cy, cr.R - gap, cr.cx, cr.cy, Math.max(0, cr.R - gap - lenSide));
+						return ctx.createRadialGradient(cr.cx, cr.cy, rr + gap, cr.cx, cr.cy, rr + gap + lenSide);
 					}
-					return ctx.createLinearGradient(b.p.x + b.p.nx * gap, b.p.y + b.p.ny * gap, b.p.x + b.p.nx * (gap + lenMax), b.p.y + b.p.ny * (gap + lenMax));
+					return ctx.createLinearGradient(b.p.x + b.p.nx * gap, b.p.y + b.p.ny * gap, b.p.x + b.p.nx * (gap + lenSide), b.p.y + b.p.ny * (gap + lenSide));
 				};
 				return [coolGrad(mk(), [[0, main], [1, sub]], 0.95), coolGrad(mk(), [[0, main], [1, sub]], 0.08)];
 			};
@@ -1386,18 +1766,53 @@
 			if (style === 'neon') ctx.shadowBlur = (8 + 24 * fl * bo) * o.glow;
 			if (fshape === 'line') {
 				// ライン：バーの先端をなめらかにつないだ光の線で枠を包む
-				const outer = bars.map((b) => [b.p.x + b.p.nx * (gap + b.len), b.p.y + b.p.ny * (gap + b.len)]);
+				const contourOf = (list) => {
+					// 外向きの角は、角の先（四角の角の方向）までしっかり伸ばす。
+					// 丸い角の向きのまま伸ばすと、なめらかにつないだときに角が丸く縮んで見えるため、
+					// ①角の長さは、となりの辺のバー（前後3本ずつ）のうち長い方の平均以上にする
+					// ②斜めの向きほど長くして（45度で約2.1倍）、角が四角く張り出すようにする
+					const L = list.length;
+					const ext = (b, i) => {
+						if (b.side < 0) return gap + b.len;
+						const diag = Math.min(1, 2 * Math.abs(b.p.nx * b.p.ny));
+						let len = b.len;
+						if (diag > 0.05) {
+							let s1 = 0;
+							for (let k = 1; k <= 3; k++) s1 += Math.max(list[(i + k) % L].len, list[(i - k + L) % L].len);
+							len = Math.max(len, s1 / 3);
+						}
+						const m = Math.max(Math.abs(b.p.nx), Math.abs(b.p.ny));
+						const e = ((gap + len) / Math.max(m, 0.5)) * (1 + 0.5 * diag);
+						// ソースの外にはみ出さないように（枠の線から画面の端までの距離まで）
+						const lim = Math.min(Math.abs(b.p.nx) > 0.01 ? (b.p.nx > 0 ? w - b.p.x : b.p.x) / Math.abs(b.p.nx) : Infinity, Math.abs(b.p.ny) > 0.01 ? (b.p.ny > 0 ? h - b.p.y : b.p.y) / Math.abs(b.p.ny) : Infinity) - 3 * u;
+						return Math.max(gap, Math.min(e, lim));
+					};
+					const outer = list.map((b, i) => [b.p.x + b.p.nx * ext(b, i), b.p.y + b.p.ny * ext(b, i)]);
+					const c = new Path2D();
+					const M = outer.length;
+					const mid = (i) => [(outer[i][0] + outer[(i + 1) % M][0]) / 2, (outer[i][1] + outer[(i + 1) % M][1]) / 2];
+					const m0 = mid(M - 1);
+					c.moveTo(m0[0], m0[1]);
+					for (let i = 0; i < M; i++) {
+						const m1 = mid(i);
+						c.quadraticCurveTo(outer[i][0], outer[i][1], m1[0], m1[1]);
+					}
+					c.closePath();
+					return c;
+				};
+				// 外側：波の線と枠のすぐ外の線の間を塗る／内側：波の線と枠のすぐ内の線の間／両側：外の波と内の波の間
+				const outB = bars.filter((b) => b.side > 0),
+					inB = bars.filter((b) => b.side < 0);
 				const contour = new Path2D();
-				const M = outer.length;
-				const mid = (i) => [(outer[i][0] + outer[(i + 1) % M][0]) / 2, (outer[i][1] + outer[(i + 1) % M][1]) / 2];
-				let m0 = mid(M - 1);
-				contour.moveTo(m0[0], m0[1]);
-				for (let i = 0; i < M; i++) {
-					const m1 = mid(i);
-					contour.quadraticCurveTo(outer[i][0], outer[i][1], m1[0], m1[1]);
-				}
-				contour.closePath();
-				const inner = rrPath(x0 - gap * 0.6, y0 - gap * 0.6, W + gap * 1.2, H + gap * 1.2, rr + gap * 0.6);
+				if (outB.length) contour.addPath(contourOf(outB));
+				if (inB.length) contour.addPath(contourOf(inB));
+				const gi = gap * 0.6;
+				const inner =
+					fdir === 'out'
+						? rrPath(x0 - gi, y0 - gi, W + 2 * gi, H + 2 * gi, rr + gi)
+						: fdir === 'in'
+							? rrPath(x0, y0, W, H, rr) // 内側：塗りは枠の線にくっつける（縁側の輪郭は描かない）
+							: new Path2D();
 				const band = new Path2D();
 				band.addPath(contour);
 				band.addPath(inner);
@@ -1425,15 +1840,21 @@
 					ctx.fillStyle = g;
 					ctx.fill(band, 'evenodd');
 				} else if (style === 'neon') {
-					ctx.globalAlpha = 0.22 + 0.15 * bo;
-					ctx.fillStyle = g;
-					ctx.fill(band, 'evenodd');
-					ctx.globalAlpha = 1;
-					ctx.strokeStyle = g;
-					ctx.shadowColor = o.color1;
-					ctx.lineWidth = (2.5 + 1.5 * fl * bo) * u;
+					const na = neonLineAlt(o),
+						lw = (2.5 + 1.5 * fl * bo) * u * TUNE.lw;
 					ctx.lineJoin = 'round';
+					ctx.globalAlpha = 0.22 + 0.15 * bo;
+					ctx.fillStyle = na ? o.color1 : g;
+					ctx.fill(band, 'evenodd');
+					if (na) neonHalo(ctx, contour, o.color2, lw);
+					ctx.globalAlpha = 1;
+					ctx.strokeStyle = na ? o.color1 : g;
+					ctx.shadowColor = o.color1;
+					ctx.lineWidth = lw;
 					ctx.stroke(contour);
+					// 縁の光量：バーなどと同じ光る縁を、塗った帯のまわりに付ける（2026-12-07 OLTO）
+					ctx.fillStyle = na ? o.color1 : g;
+					neonEdge(ctx, band, o, u);
 				} else {
 					if (o.cfill === 'grad') {
 						ctx.save();
@@ -1441,20 +1862,28 @@
 						ctx.fill(band, 'evenodd');
 						ctx.lineWidth = coolLW;
 						ctx.strokeStyle = rgba(hexToRgb(o.color1), 0.95);
-						ctx.stroke(inner);
+						if (fdir === 'out') ctx.stroke(inner);
 						ctx.strokeStyle = rgba(hexToRgb(o.color2), 0.95);
 						ctx.stroke(contour);
 						ctx.restore();
-					} else outline(ctx, band, hexToRgb(o.color1), u, coolK, 0.06, 'evenodd');
+					} else if (fdir === 'out') outline(ctx, band, hexToRgb(o.color1), u, coolK, 0.06, 'evenodd');
+					else {
+						// 内側・両側：塗りはそのまま、線は波の輪郭だけ（縁側の輪郭は描かない）
+						ctx.save();
+						ctx.fillStyle = rgba(hexToRgb(o.color1), 0.06);
+						ctx.fill(band, 'evenodd');
+						ctx.restore();
+						outline(ctx, contour, hexToRgb(o.color1), u, coolK, 0);
+					}
 				}
 			} else if (fshape === 'blocks') {
 				// ブロック：短いブロックを外側へ積み上げる
 				const S = 6;
-				const segL = (lenMax * (style === 'pop' ? 1 : 1)) / S;
+				const segL = (lenSide * (style === 'pop' ? 1 : 1)) / S;
 				const segGap = segL * 0.3;
 				ctx.lineCap = 'butt';
 				for (const b of bars) {
-					const lit = Math.max(1, Math.round((b.len / (lenMax * bounce || 1)) * S));
+					const lit = Math.max(1, Math.round((b.len / (lenSide * bounce || 1)) * S));
 					for (let j = 0; j < Math.min(S, lit); j++) {
 						const d0 = gap + j * segL,
 							d1 = d0 + segL - segGap;
@@ -1462,14 +1891,15 @@
 							// 角：角の丸みの中心から広がる扇形のブロック
 							const cr = b.corner;
 							const pth = new Path2D();
-							ringSector(pth, cr.cx, cr.cy, rr + d0, rr + d1, cr.a - cr.hw, cr.a + cr.hw);
+							if (cr.inner) ringSector(pth, cr.cx, cr.cy, Math.max(0, cr.R - d1), Math.max(0, cr.R - d0), cr.a - cr.hw, cr.a + cr.hw);
+							else ringSector(pth, cr.cx, cr.cy, rr + d0, rr + d1, cr.a - cr.hw, cr.a + cr.hw);
 							const cc = lighten(pcol(o, b.k / (half - 1), j), (o.cfill !== 'grad' ? 0 : (j / (S - 1)) * 0.35) + fl * bo * 0.4);
 							if (style === 'pop') stickerFill(ctx, pth, rgba(cc, 1), u, 0.45);
 							else if (style === 'cool') coolDraw(pth, b);
 							else {
 								ctx.fillStyle = rgba(cc, 1);
 								ctx.shadowColor = rgba(cc, 1);
-								ctx.fill(pth);
+								neonFill(ctx, pth, o, u);
 							}
 							continue;
 						}
@@ -1478,7 +1908,7 @@
 							xB = b.p.x + b.p.nx * d1,
 							yB = b.p.y + b.p.ny * d1;
 						const c = lighten(pcol(o, b.k / (half - 1), j), (o.cfill !== 'grad' ? 0 : (j / (S - 1)) * 0.35) + fl * bo * 0.4);
-						if (style === 'pop' || style === 'cool') {
+						if (style === 'pop' || style === 'cool' || (style === 'neon' && edgeAmt(o) > 0)) {
 							const pth = new Path2D();
 							const hw = lw / 2,
 								tx = -b.p.ny * hw,
@@ -1489,7 +1919,12 @@
 							pth.lineTo(xA - tx, yA - ty);
 							pth.closePath();
 							if (style === 'pop') stickerFill(ctx, pth, rgba(c, 1), u, 0.45);
-							else coolDraw(pth, b);
+							else if (style === 'cool') coolDraw(pth, b);
+							else {
+								ctx.fillStyle = rgba(c, 1);
+								ctx.shadowColor = rgba(c, 1);
+								neonFill(ctx, pth, o, u);
+							}
 							continue;
 						}
 						ctx.strokeStyle = rgba(c, 1);
@@ -1505,6 +1940,13 @@
 				// 角バー
 				const hw = lw / 2;
 				const barPath = (b) => {
+					if (b.corner && b.corner.inner) {
+						// 内側の角：角の丸みの中心へ向かう扇形
+						const cr = b.corner;
+						const pth = new Path2D();
+						ringSector(pth, cr.cx, cr.cy, Math.max(0, cr.R - gap - b.len), cr.R - gap, cr.a - cr.hw, cr.a + cr.hw);
+						return pth;
+					}
 					const bx = b.p.x + b.p.nx * gap,
 						by = b.p.y + b.p.ny * gap;
 					const tx = -b.p.ny * hw,
@@ -1531,7 +1973,7 @@
 					}
 					ctx.fillStyle = barColor(b);
 					ctx.shadowColor = rgba(b.c, 1);
-					ctx.fill(pth);
+					neonFill(ctx, pth, o, u);
 				}
 			}
 			ctx.restore();
@@ -1542,7 +1984,7 @@
 	// 5. ウェーブ
 	THEMES.wave = {
 		label: 'ウェーブ',
-		desc: '重なった波がゆったり流れる。雑談や作業配信向き',
+		desc: '重なった波がゆったり流れます',
 		create() {
 			return { flow: 0, calm: null, hyS: 0.25, drops: [], splashes: [], pulses: [] };
 		},
@@ -1550,7 +1992,7 @@
 			ctx.clearRect(0, 0, w, h);
 			const style = o.style;
 			const u = Math.min(w, h) / 1080;
-			const hy = hype(audio),
+			const hy = hype(audio, o),
 				bo = boost(audio, o);
 			st.flow += dt * (0.4 + hy * 0.6);
 			const N = 64,
@@ -1623,10 +2065,13 @@
 					ctx.fillStyle = g;
 					ctx.fill(fill);
 					ctx.strokeStyle = rgba(c, 0.95);
-					ctx.lineWidth = 2.5 * Math.max(1, u);
+					ctx.lineWidth = 2.5 * Math.max(1, u) * TUNE.lw;
 					ctx.shadowBlur = 18 * o.glow;
 					ctx.shadowColor = rgba(c, 1);
 					ctx.stroke(path);
+					// 縁の光量：波の線にも、バーなどと同じ光る縁（まわりの光・色の線・白い芯）を重ねる（2026-12-08 OLTO）
+					ctx.fillStyle = rgba(c, 1);
+					neonEdge(ctx, path, o, u);
 				}
 				ctx.restore();
 				this.react(ctx, w, h, u, audio, o, st, dt, bo, hy, layerData[0].pts, null, layerData.slice(1).map((d) => d.pts), 2 * u);
@@ -1647,7 +2092,22 @@
 					fill.lineTo(w, h + 20 * u);
 					fill.lineTo(0, h + 20 * u);
 					fill.closePath();
+					// 影（2026-12-06 点検#11）：右下にずらす影は波そのものに隠れて見えないので、波の上の縁に沿って、
+					// 奥の波（または後ろ）にふんわり落ちる影にする（切り絵を重ねたときの影）
+					const sh = POP.shadow;
+					if (sh) {
+						ctx.save();
+						ctx.shadowColor = 'rgba(30,15,60,0.6)';
+						ctx.shadowBlur = 18 * u;
+						ctx.shadowOffsetX = POP_SHADOW[0] * u * 0.5;
+						ctx.shadowOffsetY = -POP_SHADOW[1] * u;
+						ctx.fillStyle = rgba(c, 1);
+						ctx.fill(fill);
+						ctx.restore();
+						POP.shadow = false; // フチ・塗りは影なしで重ねる
+					}
 					stickerFill(ctx, fill, rgba(c, 1), u, 0.8);
+					POP.shadow = sh;
 				}
 				this.react(ctx, w, h, u, audio, o, st, dt, bo, hy, topPts, topColor, frontPts, POP.on ? (POP_LINE * u * 0.8) / 2 : 0);
 			} else {
@@ -1945,6 +2405,8 @@
 	function normalize(o) {
 		if (LEGACY[o.theme]) o.theme = LEGACY[o.theme];
 		if (o.cfill === undefined && o.pfill) o.cfill = o.pfill; // 以前の「ポップの塗り方」を引き継ぐ
+		if (o.bdir === undefined && o.mirror !== undefined) o.bdir = o.mirror ? 'mirror' : 'up'; // 以前の「上下対称にする」（2026-12-07 に出し方へまとめた）を引き継ぐ
+		if (o.nedge === undefined && o.eglow !== undefined) o.nedge = o.eglow > 0; // 12-07〜12-08 の「縁の光量だけ」の設定を引き継ぐ（0 より上ならオン）
 		for (const k of SCHEMA) {
 			if (k.page === false) continue;
 			const v = o[k.key];
@@ -1963,6 +2425,7 @@
 				o[k.key] = k.default;
 			}
 		}
+		o.mirror = o.bdir === 'mirror'; // 描く側は今まで通り mirror を見る
 		if (!STYLES[o.style]) o.style = DEFAULTS.style;
 		if (!THEMES[o.theme]) o.theme = DEFAULTS.theme;
 		const allowed = allowedThemes(o.style);
@@ -2011,26 +2474,125 @@
 			POP.on = this.opts.pline !== false;
 			POP.color = this.opts.pcolor || '#ffffff';
 			POP.shadow = !!this.opts.pshadow;
+			const op = this.opts;
+			TUNE.thick = op.thick == null ? 1 : op.thick;
+			TUNE.lw = op.lwidth == null ? 1 : op.lwidth;
+			TUNE.fall = op.pfall == null ? 1 : op.pfall;
+			TUNE.bounce = op.kbounce == null ? 1 : op.kbounce;
+			TUNE.flash = op.kflash == null ? 1 : op.kflash;
+			POP_LINE = POP_LINE0 * TUNE.lw;
+			POP_K = 1; // フチの細め具合は形ごとに決める（描き終わりにも戻す）
+			COOL_LW = COOL_LW0 * TUNE.lw;
+			COOL_WAVE_LW = COOL_WAVE_LW0 * TUNE.lw;
 			const th = THEMES[this.opts.theme];
 			// 点滅をおさえる：キックの余韻を0として渡す（弾む・脈打つ動きが止まる。水滴や波紋は出る）
 			let audio = this.audio;
-			if (this.opts.calm) {
-				if (!this.calmAudio || this.calmBase !== audio) {
-					this.calmBase = audio;
-					this.calmAudio = Object.create(audio, { kick: { get: () => 0 } });
+			// キックで弾む強さ：キックの強さ（kickPower）に掛ける。オービットの円・フレームの脈・泡など、キックで膨らむ動きに効く
+			if (TUNE.bounce !== 1) {
+				if (!this.kbAudio || this.kbBase !== audio) {
+					this.kbBase = audio;
+					const base = audio;
+					this.kbAudio = Object.create(audio, { kickPower: { get: () => (base.kickPower == null ? 1 : base.kickPower) * TUNE.bounce } });
 				}
-				audio = this.calmAudio;
+				audio = this.kbAudio;
 			}
+			// 光の点滅オフ（calm）は、ぱっと光る演出だけを止める。はずむ・飛び出す動きは止めない（12-08 6:07 OLTO。前はキックを0にして動きごと止めていた）
+			TUNE.calm = !!this.opts.calm;
 			if (!this.states[this.opts.theme]) this.states[this.opts.theme] = th.create();
+			// サビの演出
+			const o = this.opts,
+				fx = this.sabi || (this.sabi = new SabiFx()),
+				dropAmt = o.drop === undefined ? 0.7 : o.drop;
+			fx.update(audio, o, dt);
+			// 続きのサビ（少し前に終わったばかり）は「サビに入った」ことにしない＝入りの演出を出さない
+			if (audio.sectionChanged && audio.section.name === 'drop' && !fx.fresh) {
+				if (this.quietBase !== audio) {
+					this.quietBase = audio;
+					this.quietAudio = Object.create(audio, { sectionChanged: { get: () => false } });
+				}
+				audio = this.quietAudio;
+			}
 			// 塗り分けなし：サブの色もメインにして描く（グラデーションも差し色も、すべてメイン1色になる）
-			const drawOpts = this.opts.cfill === 'solid' ? Object.assign({}, this.opts, { color2: this.opts.color1 }) : this.opts;
-			this.ctx.save();
-			th.draw(this.ctx, this.canvas.width, this.canvas.height, audio, drawOpts, this.states[this.opts.theme], dt);
-			this.ctx.restore();
+			let c1 = o.color1,
+				c2 = o.cfill === 'solid' ? o.color1 : o.color2;
+			const sw = fx.swap * Math.min(1, dropAmt * 2); // サビの派手さ 0 なら入れ替えない
+			if (sw > 0.002) {
+				if (o.cfill === 'solid') {
+					// 1色のとき：入れ替える相手がないので、同じ色のまま明るく・鮮やかにする
+					c1 = c2 = brighten(c1, sw);
+				} else {
+					const a = toHex(mix(c1, c2, sw)),
+						b = toHex(mix(c2, c1, sw));
+					c1 = a;
+					c2 = b;
+				}
+			}
+			const drawOpts = Object.assign({}, o, { color1: c1, color2: c2, drop: dropAmt * fx.fatigue });
+			if (o.cfill === 'solid') drawOpts.glow = Math.min(1, (o.glow === undefined ? 0.7 : o.glow) + 0.35 * sw); // 1色のときは光も強める
+			const W = this.canvas.width,
+				H = this.canvas.height,
+				ctx = this.ctx;
+			const hit = o.calm || dropAmt <= 0 ? 0 : Math.max(0, 1 - fx.hitT / 0.9) * Math.min(1, dropAmt * 1.4) * Math.min(1, TUNE.flash);
+			ctx.save();
+			if (hit > 0 && o.theme === 'orbit') {
+				// 入り：全体がふわっとふくらんで戻る（オービットだけ。ほかの形では不自然に見えるため）
+				const k = 1 + 0.07 * Math.sin(Math.min(1, fx.hitT / 0.55) * Math.PI) * Math.min(1, dropAmt * 1.4);
+				ctx.translate(W / 2, H / 2);
+				ctx.scale(k, k);
+				ctx.translate(-W / 2, -H / 2);
+			}
+			// 出し方「下側」：バーを上から下へ垂らす（上下を反転して描く。星座・一筆書きは出し方がないので反転しない）
+			if (o.theme === 'bars' && o.bdir === 'down' && o.style !== 'seiza' && o.style !== 'ippitsu') {
+				ctx.translate(0, H);
+				ctx.scale(1, -1);
+			}
+			th.draw(ctx, W, H, audio, drawOpts, this.states[this.opts.theme], dt);
+			POP_K = 1;
+			ctx.restore();
+			if (hit > 0) {
+				// 入り：光の帯が左下から右上へ横切る（描いた部分の上だけ光らせる）
+				const p = Math.min(1, fx.hitT / 0.7),
+					x = -0.4 * W + p * 1.8 * W,
+					bw = W * 0.16;
+				ctx.save();
+				ctx.globalCompositeOperation = 'source-atop';
+				const g = ctx.createLinearGradient(x - bw, H, x + bw, 0);
+				const lc = lighten(hexToRgb(c2), 0.75);
+				g.addColorStop(0, rgba(lc, 0));
+				g.addColorStop(0.5, rgba(lc, 0.9 * hit));
+				g.addColorStop(1, rgba(lc, 0));
+				ctx.fillStyle = g;
+				ctx.fillRect(0, 0, W, H);
+				ctx.restore();
+			}
+			// 「キックで光る強さ」を1より上・「サビの派手さ」を標準（0.7）より上にしたぶんの光（2026-12-06 点検#19・#20・#31）。
+			// 形の中にその光り方を持っていない組み合わせだけ、描き終わった絵を明るく重ねる（描いた部分だけが明るくなり、透明なところは光らない）
+			const kind = (STYLES[o.style] && STYLES[o.style].kind) || '';
+			const extra = kind === 'osc' || kind === 'level' || o.style === 'glitch' || o.style === 'seiza';
+			let lift = 0;
+			// #19：サビ中のキックで光る（バー・オービットなどの updateFlash と同じ考え方）。ウェーブ全部・グリッチ・スター・オシロ・レベル
+			if ((extra || (o.theme === 'wave' && ['neon', 'pop', 'cool'].includes(o.style))) && TUNE.flash > 1 && !o.calm) {
+				const b = boost(audio, o);
+				if (audio.onBeat && b > 0.05) this.kfl = Math.max(this.kfl || 0, Math.min(1, (0.35 + b * 0.45) * (TUNE.flash - 1)));
+			}
+			this.kfl = Math.max(0, (this.kfl || 0) - dt * ((this.kfl || 0) > 0.5 ? 2.2 : 3.2));
+			lift += this.kfl * 0.9;
+			// #20・#31：サビの派手さを上げたぶん、サビの間は明るく、キックで脈打つ。グリッチ・スター・オシロ・レベル・一筆書き
+			if ((extra || o.style === 'ippitsu') && dropAmt > 0.7) {
+				const ex = Math.min(1, (dropAmt - 0.7) / 0.3) * fx.swap * fx.fatigue;
+				lift += ex * (0.3 + (o.calm ? 0 : 0.4 * Math.min(1, audio.kick || 0)));
+			}
+			if (lift > 0.01) {
+				ctx.save();
+				ctx.globalCompositeOperation = 'lighter';
+				ctx.globalAlpha = Math.min(1, lift);
+				ctx.drawImage(this.canvas, 0, 0);
+				ctx.restore();
+			}
 		}
 	}
 
 	// lib：追加のスタイル・形（開発用の試作など）が使う共通の道具
-	const lib = { rgba, hexToRgb, lighten, boost, hype, updateFlash };
+	const lib = { rgba, hexToRgb, lighten, boost, hype, updateFlash, levelBands, mix, thickGap, TUNE, centerImage, punch }; // 追加スタイル（開発中の試作など）からも使う部品
 	global.AV = { SimAudio, THEMES, STYLES, DEFAULTS, ALL_DEFAULTS, SCHEMA, SCHEMA_BY_KEY, Renderer, parseParams, normalize, allowedThemes, SECTIONS, barShape, lib };
 })(window);

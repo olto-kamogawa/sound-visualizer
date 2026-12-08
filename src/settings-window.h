@@ -19,6 +19,9 @@ const char *av_source_id(void);       /* このソースの種類ID */
 /* プレビュー用の音の数値：*seq より新しい解析結果を全部、JSONの配列で返す（なければ NULL。呼んだ側が bfree）。
  * *seq は最新の番号に更新される */
 char *av_copy_audio_json(void *data, uint64_t *seq);
+/* 設定に「2.0 の設定」の印を付ける（前の版からの引き継ぎをしない）。obs_data_t を使うので、obs-module.h の後で使う */
+struct obs_data;
+void av_mark_settings_current(struct obs_data *s);
 
 #ifdef __cplusplus
 }

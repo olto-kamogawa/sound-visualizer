@@ -5,104 +5,193 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sound Visualizer の設定</title>
 <style>
+	/* ==========================================================================
+	   設定画面の見た目（2026/12/07 1本にまとめ直し）
+	   「スタジオ機材（モノトーン）＋ティール」（2026/12/05 決定）だけを残し、
+	   前の青い見た目（#6c8cff・角10px）の定義と、それを上書きしていた重ね書きをなくした。
+	   色・文字の大きさ・角は、下の :root の決まり（トークン）からだけ選ぶ。
+	   ・グレーは5段（地・面・面の上・線・強い線）＋プレビューの黒
+	   ・文字は3段の色（ふつう・ラベル・控えめ）と、5段の大きさ（10.5／12／13／15／18px）
+	   ・角は 2px。丸いのは「色そのもの」（押して選ぶ・変える色：配色・自分の色・ランダム・縁の色・色の見本・プレビューの背景色）と、
+	     中央の画像の円・小さな点だけ（2026-12-07 OLTO決定。作った色の帯のような「表示だけ」の色は四角のまま）
+	   ========================================================================== */
+
 	/* UIのフォント：Zen Kaku Gothic New（SIL Open Font License 1.1。同梱・再配布可、OFL.txt を一緒に入れる）
 	   PCに入っていればそれを使い、なければ fonts フォルダの同梱ファイルを使う（デモサイトは、作るときに軽い woff に置き換える） */
 	@font-face { font-family: "AV UI"; font-weight: 400; src: local("Zen Kaku Gothic New Regular"), local("ZenKakuGothicNew-Regular"), url("fonts/ZenKakuGothicNew-Regular.ttf") format("truetype"); }
 	@font-face { font-family: "AV UI"; font-weight: 500; src: local("Zen Kaku Gothic New Medium"), local("ZenKakuGothicNew-Medium"), url("fonts/ZenKakuGothicNew-Medium.ttf") format("truetype"); }
 	@font-face { font-family: "AV UI"; font-weight: 600 900; src: local("Zen Kaku Gothic New Bold"), local("ZenKakuGothicNew-Bold"), url("fonts/ZenKakuGothicNew-Bold.ttf") format("truetype"); }
+	/* 数字・英字のラベル用の等幅の文字：IBM Plex Mono（SIL Open Font License 1.1。同梱・再配布可、IBMPlexMono-OFL.txt を一緒に入れる。2026-12-07 OLTO決定）
+	   「Plex」は予約された名前なので、ファイルは手を加えずにそのまま同梱する（文字を減らして軽くすると名前を変える必要がある） */
+	@font-face { font-family: "AV Mono"; font-weight: 400; src: local("IBM Plex Mono"), local("IBMPlexMono"), url("fonts/IBMPlexMono-Regular.ttf") format("truetype"); }
+	@font-face { font-family: "AV Mono"; font-weight: 500; src: local("IBM Plex Mono Medium"), local("IBMPlexMono-Medium"), url("fonts/IBMPlexMono-Medium.ttf") format("truetype"); }
+	@font-face { font-family: "AV Mono"; font-weight: 600 900; src: local("IBM Plex Mono SemiBold"), local("IBMPlexMono-SemiBold"), url("fonts/IBMPlexMono-SemiBold.ttf") format("truetype"); }
+
+	/* ---- 決まり（トークン） ---- */
 	:root {
-		--bg: #17181c;
-		--panel: #1f2026;
-		--panel-2: #272830;
-		--line: #33343d;
-		--text: #e8e8ee;
-		--muted: #9a9bab;
-		--accent: #6c8cff;
-		--accent-2: #ff6ec7;
-		--radius: 10px;
+		/* グレー5段（暗い順）＋プレビューの黒 */
+		--well: #0d0d0d;    /* プレビュー・小さな絵の地 */
+		--bg: #121212;      /* 地 */
+		--panel: #161616;   /* 面（一覧・設定の列） */
+		--panel-2: #1b1b1a; /* 面の上（入力欄・ボタンの地・乗せたとき） */
+		--line: #2c2c2a;    /* 線・区切り */
+		--line-2: #44443f;  /* 強い線（ボタン・スイッチの枠、乗せたとき） */
+		/* 文字の色3段 */
+		--text: #e9e9e6;    /* ふつう */
+		--text-2: #d4d4cf;  /* 設定のラベル */
+		--muted: #86867f;   /* 説明・控えめ */
+		/* 部品の色（ティール1色・少しシアン寄り）と、その上の文字 */
+		--accent: #59c5c8; --on-accent: #0f1414; --accent-a: rgba(89,197,200,.16); --sel: #172020; /* ティールを少しシアン寄りに（12-08 OLTO） */
+		/* 知らせの色 */
+		--warn: #e9c46a; --err: #ff6b5a; /* 赤（エラー）はこの1色だけ（B4・2026-12-07） */
+		/* 動きの速さは3段だけ（B10・2026-12-07）：すぐ＝色や枠の変化／ふつう＝開く・閉じる・スイッチ／ゆっくり＝画面の切り替え */
+		--t-fast: .12s; --t-mid: .2s; --t-slow: .32s;
+		/* 文字の大きさ5段 */
+		--fs-xs: 10.5px;  /* 等幅のラベル・数字・小さな注記 */
+		--fs-s: 12px;     /* 説明・小さな部品 */
+		--fs-m: 13px;     /* ふつう */
+		--fs-l: 15px;     /* カードの名前・窓の見出し */
+		--fs-xl: 18px;    /* 大きな記号 */
+		--radius: 2px;
+		--mono: "AV Mono", Consolas, "SF Mono", Menlo, monospace; /* IBM Plex Mono（同梱） */
 		font-family: "AV UI", "Zen Kaku Gothic New", "Segoe UI", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
 		color-scheme: dark;
 	}
 	* { box-sizing: border-box; }
-	html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-size: 13px; }
+	html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-size: var(--fs-m); }
 	button, input, select { font: inherit; color: inherit; }
+	.hidden { display: none !important; }
+	.hide-st, .hide-ck { display: none !important; } /* スタイルによって隠す項目（hide-ck＝設定項目の点検で決めた組み合わせごとの隠し方） */
 
-	.app { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+	/* ---- 全体の配置：左の一覧｜プレビュー｜右の設定 ---- */
+	.app { display: grid; grid-template-columns: var(--vl-w, 232px) minmax(0, 1fr) var(--panel-w); grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+	.app.vl-folded { grid-template-columns: 56px minmax(0, 1fr) var(--panel-w); }
 
-	/* ---- ヘッダー：何を・どの音で動かしているか ---- */
-	header { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
-	.hfield { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-	.hfield select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; color: var(--text); max-width: 230px; }
-	.meter { width: 64px; height: 6px; border-radius: 3px; background: #2e2f38; overflow: hidden; }
-	.meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #3ee08f, #ffd34d 75%, #ff6464); border-radius: 3px; }
+	/* ---- 上の帯（ロゴとデモ用の部品だけ） ---- */
+	header { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--bg); flex-wrap: wrap; }
+	.logo { height: 18px; width: auto; display: block; margin-right: 6px; flex: none; user-select: none; -webkit-user-drag: none; }
+
+	/* 「編集中」「音声」の欄：ふだんは左の一覧の中。細い画面（820px以下）だけ、右の列のいちばん上に出す */
+	.hfield { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 500 var(--fs-xs) var(--mono); letter-spacing: .12em; }
+	.hfield select { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 8px; color: var(--text); max-width: 230px; font: 400 var(--fs-m) "AV UI", sans-serif; letter-spacing: 0; }
+	.src-box { flex: none; display: none; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+	.src-box .hfield { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+	.src-box .hfield select { width: 100%; max-width: none; }
+	.src-box .meter { width: 48px; }
+
+	/* 音のメーター（目盛りの刻み付き） */
+	.meter { width: 64px; height: 8px; border-radius: 0; background: var(--line); overflow: hidden;
+		-webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); }
+	.meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent) 70%, var(--warn) 85%, var(--err)); }
 
 	/* ---- プレビュー ---- */
 	.stage-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px; gap: 10px; }
 	.stage-area { flex: 1; min-height: 0; display: grid; place-items: center; }
-	.stage { position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
+	.stage { position: relative; border-radius: var(--radius); overflow: hidden; }
+	/* プレビューの枠：四角で囲まず、四隅のかぎだけで範囲を見せて後ろになじませる（12-08 OLTO「浮いて見える」） */
+	.stage-frame { position: relative; }
+	.stage-frame::before { content: ""; position: absolute; inset: -9px; pointer-events: none; --c: #4a4a46; --l: 14px; --t: 1px;
+		background:
+			linear-gradient(var(--c), var(--c)) top left / var(--l) var(--t), linear-gradient(var(--c), var(--c)) top left / var(--t) var(--l),
+			linear-gradient(var(--c), var(--c)) top right / var(--l) var(--t), linear-gradient(var(--c), var(--c)) top right / var(--t) var(--l),
+			linear-gradient(var(--c), var(--c)) bottom left / var(--l) var(--t), linear-gradient(var(--c), var(--c)) bottom left / var(--t) var(--l),
+			linear-gradient(var(--c), var(--c)) bottom right / var(--l) var(--t), linear-gradient(var(--c), var(--c)) bottom right / var(--t) var(--l);
+		background-repeat: no-repeat; }
 	.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-	.stage.bg-checker { background: repeating-conic-gradient(#2a2b31 0 25%, #222328 0 50%) 0 0 / 24px 24px; }
-	.stage.bg-sample { background: var(--sample, #2a2b30); }
-	.bg-sample { display: inline-flex; align-items: center; gap: 6px; }
-	.bg-sw { width: 22px; height: 22px; border-radius: 6px; border: 2px solid #3a3b46; cursor: pointer; padding: 0; }
-	.bg-sw.on { border-color: var(--accent); }
-	.bg-pick { position: relative; display: inline-flex; width: 22px; height: 22px; border-radius: 6px; overflow: hidden; border: 2px solid #3a3b46; cursor: pointer; background: conic-gradient(#ff5a5a, #ffd34d, #3ee08f, #46c8ff, #8a6cff, #ff6ec7, #ff5a5a); } /* 虹色＝好きな色を選ぶ */
-	.bg-pick.on { border-color: var(--accent); }
-	.bg-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-	.stage.bg-scene { background:
-		radial-gradient(60% 80% at 20% 30%, #3b2e5a 0%, transparent 60%),
-		radial-gradient(50% 70% at 85% 70%, #1d4a5c 0%, transparent 60%),
-		linear-gradient(160deg, #1a1b2e, #0e1018); }
+	.stage.bg-scene { background: linear-gradient(180deg, #18202f 0%, #111318 100%); } /* デフォルト：暗めの青のグラデーション。下は設定画面の地 #121212 になじむ暗さ（12-08 OLTO） */
+	.stage.bg-checker { background: repeating-conic-gradient(#222 0 25%, #1a1a1a 0 50%) 0 0 / 24px 24px; }
+	.stage.bg-light { background: #e9eaed; } /* ライト：白に近いグレー */
+	.stage.bg-dark { background: #161618; } /* ダーク：黒に近いグレー */
 	.stage-bar { display: flex; align-items: center; gap: 8px 10px; color: var(--muted); flex-wrap: wrap; white-space: nowrap; }
-	.size-tag { font-variant-numeric: tabular-nums; }
+	.stage-bar > span:first-child { font: 500 var(--fs-xs) var(--mono); letter-spacing: .12em; }
+	.size-tag { font: var(--fs-xs) var(--mono); font-variant-numeric: tabular-nums; }
 	.live { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-	.live .dot { width: 8px; height: 8px; border-radius: 50%; background: #3ee08f; box-shadow: 0 0 0 3px rgba(62,224,143,.18); }
+	.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-a); } /* 「反映」の点もティール（B4。良い色を2つにしない） */
+	.live.mock .dot { background: #ffb347; box-shadow: 0 0 0 3px rgba(255,179,71,.18); }
 
-	.seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
-	.seg button { border: 0; background: transparent; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); white-space: nowrap; }
-	.seg button.on { background: #3a3b46; color: var(--text); }
+	/* ---- 小さな切り替え（選んでいるものはティールで塗る） ---- */
+	.seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 0; overflow: hidden; }
+	.seg button { border: 0; background: transparent; padding: 4px 10px; border-radius: 0; cursor: pointer; color: var(--muted); white-space: nowrap; }
+	.seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 	.seg.full { display: grid; width: 100%; gap: 2px; }
-	.seg.full button { padding: 6px 4px; font-size: 12px; }
+	.seg.full button { padding: 6px 4px; font-size: var(--fs-s); }
 
-	/* ---- 設定（タブ） ---- */
+	/* ---- 右の設定の列 ---- */
 	aside { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-	.tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); flex: none; }
-	.tabs button { border: 0; background: transparent; padding: 12px 0 11px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 600; font-size: 14.5px; }
-	.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-	.tab-body { overflow-y: auto; padding: 4px 16px 24px; flex: 1; min-height: 0; }
+	/* タブ：アイコン付きのボタン型（選んでいるタブはティールで塗る）。
+	 * デザインだけ触って他のタブに気づかない問題への対策（2026/12/05・B案。1本の長い画面（C案）は縦に長くて分かりづらく取りやめ） */
+	.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex: none; }
+	.tabs button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 7px; border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--radius); cursor: pointer; font-size: var(--fs-s); font-weight: 600; color: var(--text-2); }
+	h2 .beta, .toggle .beta { margin-left: 8px; padding: 1px 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius); vertical-align: 2px; letter-spacing: .04em; } /* 曲の展開はまだ試しの機能（12-08 OLTO） */
+	.size-lead { margin: 0 0 10px; } /* 縦横比を変えられることを先に伝える（12-08 OLTO） */
+	.tabs button svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+	.tabs button:hover { border-color: var(--line-2); color: var(--text); }
+	.tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+	.tab-body { overflow-y: auto; scrollbar-gutter: stable; padding: 4px 16px 24px; flex: 1; min-height: 0; } /* スクロールバーの場所を常に確保して、出る・出ないで中身が左右にずれないように（12-08 OLTO） */
+	/* スクロールバー：細め・丸・灰色。乗せると少し明るく（12-08 OLTO A案。細部は後で） */
+	.tab-body::-webkit-scrollbar, .vl-items::-webkit-scrollbar, .scpop ul::-webkit-scrollbar { width: 10px; }
+	.tab-body::-webkit-scrollbar-track, .vl-items::-webkit-scrollbar-track, .scpop ul::-webkit-scrollbar-track { background: transparent; }
+	.tab-body::-webkit-scrollbar-thumb, .vl-items::-webkit-scrollbar-thumb, .scpop ul::-webkit-scrollbar-thumb { background: #3a3a37; background-clip: padding-box; border: 2px solid transparent; border-radius: 5px; }
+	.tab-body::-webkit-scrollbar-thumb:hover, .vl-items::-webkit-scrollbar-thumb:hover, .scpop ul::-webkit-scrollbar-thumb:hover { background: #55554f; background-clip: padding-box; }
 	.tab { display: none; }
 	.tab.on { display: block; }
+	/* まとまり：見出しの頭にティールの短い線（2026-12-07 OLTO。前は自動の番号 01・02… だったが、隠れるまとまりがあると形によって番号がずれるのでやめた） */
 	.group { padding: 14px 0; border-bottom: 1px solid var(--line); }
 	.group:last-child { border-bottom: 0; }
-	.group h2 { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+	.group h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: var(--fs-m); font-weight: 500; letter-spacing: .04em; color: var(--text); }
+	.group h2 { align-items: center; }
+	.group h2::before { content: ""; flex: none; width: 10px; height: 2px; background: var(--accent); }
+	/* 形の設定の中の小見出し「見た目」「動き」（2026/12/05 動きの項目の整理） */
+	.sub-block + .sub-block { margin-top: 14px; }
+	h3.sub { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font: 600 var(--fs-xs) var(--mono); letter-spacing: .12em; color: var(--muted); }
+	h3.sub::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+	.hint { color: var(--muted); font-size: var(--fs-s); line-height: 1.55; margin: 8px 0 0; }
+	.note { display: flex; gap: 8px; align-items: flex-start; background: var(--accent-a); border: 1px solid rgba(89,197,200,.4); border-radius: var(--radius); padding: 8px 10px; margin-top: 10px; color: #cfedee; font-size: var(--fs-s); line-height: 1.5; }
+	.note .btn { margin-left: auto; flex: none; }
 
-	.styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-	.style-card { border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--panel-2); padding: 11px 10px 10px; cursor: pointer; text-align: left; }
-	.style-card b { display: block; font-size: 15px; letter-spacing: .02em; }
-	.style-card small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 3px; line-height: 1.35; }
-	.style-card .sw { height: 18px; border-radius: 9px; margin: 2px 2px 10px; }
-	.style-card.on { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,140,255,.18); }
-	.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-	.theme-card { position: relative; border: 1.5px solid var(--line); border-radius: var(--radius); background: #111216; cursor: pointer; overflow: hidden; text-align: left; padding: 0; }
+	/* ---- 種類（スペクトラム／レベル／オシロ）：デザインタブの一番上 ---- */
+	.kind-box { padding: 12px 16px; border-bottom: 1px solid var(--line); flex: none; }
+	.kind-box h2 { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+	.kinds { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: var(--radius); overflow: visible; background: var(--panel-2); }
+	.kind-btn { position: relative; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--muted); padding: 8px 4px 7px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; font-weight: 700; font-size: var(--fs-m); }
+	.kind-btn:last-child { border-right: 0; }
+	.kind-btn svg { width: 44px; height: 16px; }
+	.kind-btn.on { background: var(--accent); color: var(--on-accent); }
+	.kind-desc { color: var(--muted); font-size: var(--fs-s); margin: 8px 0 0; }
+	#kindDesc { display: none; } /* 説明はボタンが伸びた部分に出す（下の「種類のボタン」） */
+
+	/* ---- 絵のあるカード（スタイル・形・大きさ）：選んでいるものは「ティールの枠＋右上の点」 ---- */
+	.styles, .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+	.style-card, .theme-card, .size-btn { position: relative; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; cursor: pointer; text-align: left; }
+	.style-card { padding: 11px 10px 10px; }
+	.style-card b { display: block; font-size: var(--fs-l); letter-spacing: .02em; }
+	.style-card small { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 3px; line-height: 1.35; }
+	.style-card .sw { height: 14px; border-radius: 0; margin: 2px 2px 10px; }
+	.style-card.soon { cursor: default; opacity: .4; }
+	.theme-card { background: var(--well); overflow: hidden; padding: 0; }
 	.theme-card canvas { display: block; width: 100%; aspect-ratio: 16 / 10; }
-	.theme-card b { display: block; font-size: 12px; padding: 5px 8px 6px; background: var(--panel-2); }
-	.theme-card.on { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,140,255,.18); }
-	.theme-desc { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 10px 0 0; }
+	.theme-card b { display: block; font-size: var(--fs-s); font-weight: 500; padding: 5px 8px 6px; background: transparent; }
+	.style-card.on, .theme-card.on, .size-btn.on { border-color: var(--accent); background: var(--sel); }
+	.style-card.on::after, .theme-card.on::after { content: ""; position: absolute; right: 6px; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+	.theme-desc { color: var(--muted); font-size: var(--fs-s); line-height: 1.5; margin: 10px 0 0; }
+	/* 形の説明：見落とされやすかったので、一覧のすぐ下に左の線つきの枠で出す（12-08 OLTO） */
+	#themeDesc { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 8px 10px; margin-top: 12px; }
+	#themeDesc:empty { display: none; }
+	/* 形の説明：一覧の下の枠。高さは2行分で固定し、1行のときは上下の真ん中に置く（文の長さで下が動かないように。12-08 5:39 OLTO。すりガラスで出す案はやめた） */
+	#themeDesc { display: flex; align-items: center; box-sizing: border-box; min-height: calc(2 * 1.5em + 16px + 2px); line-height: 1.5; }
 
+	/* ---- 色：配色の候補・自分の色・ランダム（色そのものを表すので丸） ---- */
 	.palettes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-	.pal { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
-	.pal.on { border-color: #fff; }
-	.pal-label { display: block; text-align: center; font-size: 10px; color: var(--muted); margin-top: 2px; }
+	.pal { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; background-origin: border-box !important; } /* 縁のすき間にグラデーションの継ぎ目が出ないように */
+	.pal.on { border-color: var(--accent); }
+	.pal-label { display: block; text-align: center; font-size: var(--fs-xs); color: var(--muted); margin-top: 2px; }
 	.pal-wrap { display: flex; flex-direction: column; align-items: center; }
-	.credits { display: grid; grid-template-columns: auto 1fr; } /* 「：」の位置をそろえる */
-	.pal.empty { background: transparent !important; border: 2px dashed #5d5e6b; position: relative; cursor: default; }
-	.pal.empty::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: #7d7e8c; font-size: 18px; line-height: 1; }
+	.pal.empty { background: transparent !important; border: 2px dashed var(--line-2); position: relative; cursor: default; }
+	.pal.empty::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: var(--fs-xl); line-height: 1; }
 	.mine-row { margin-bottom: 12px; }
-	.pal { background-origin: border-box !important; } /* 縁のすき間にグラデーションの継ぎ目が出ないように */
 	.pal.rand { position: relative; overflow: visible; }
 	.pal.rand.fresh { background: conic-gradient(#ff5a5a, #ffd84a, #4adf7a, #4ac0ff, #b46eff, #ff5a5a); }
-	/* 押したとき：ボタンのまわりを光の軌跡が一周する */
-	/* 軌跡の先頭：小さな光の球 */
+	/* ランダムを押したとき：ボタンのまわりを光の軌跡が一周する（::before＝軌跡の先頭の小さな光の球、::after＝軌跡） */
 	.pal.rand::before { content: ''; position: absolute; inset: -12px; border-radius: 50%; pointer-events: none; z-index: 1;
 		opacity: var(--glow, 0); transform: rotate(var(--orbit, 0deg));
 		background: radial-gradient(circle at 50% 8px, #fff 0 1.5px, rgba(255,255,255,.75) 2.3px, rgba(255,255,255,.25) 3.5px, transparent 5.5px);
@@ -112,155 +201,484 @@
 		-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 		mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 		filter: drop-shadow(0 0 3px rgba(255,255,255,.8)); }
+	/* 色が3つ以上のスタイル：色の見本を横に並べる（パレット式・2026/12/06） */
+	.pal-many { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
+	.pal-many label { display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+	.pal-many input[type=color] { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 50%; padding: 0; background: none; cursor: pointer; overflow: hidden; }
+	.pal-many small { font: var(--fs-xs) var(--mono); color: var(--muted); }
+	.pal.many { background-origin: border-box !important; }
+	/* 色を選ぶ入力（input type=color）の見本は丸（色そのものなので） */
+	input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+	input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+	/* メインカラー・サブカラーなどの色の欄 */
 	.colors { display: flex; gap: 10px; flex-wrap: wrap; }
 	.colors .color { min-width: 190px; } /* 狭いときは縦に並べる（HEXの入力欄が切れないように） */
-	.color { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+	.color { flex: 1; display: flex; align-items: center; gap: 8px; background: transparent; border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 8px; }
 	.color input[type=color] { width: 26px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
-	.color span { color: var(--muted); font-size: 11px; white-space: nowrap; }
+	.color span { color: var(--muted); font-size: var(--fs-s); white-space: nowrap; }
 	/* HEX（#rrggbb）を直接入力する欄。ふだんは文字だけ、触ると入力欄に見える */
-	.color .hex { margin-left: auto; width: 66px; min-width: 0; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .02em; text-transform: uppercase; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 5px; padding: 3px 4px; text-align: right; }
+	.color .hex { margin-left: auto; width: 66px; min-width: 0; font: var(--fs-xs) var(--mono); letter-spacing: .02em; text-transform: uppercase; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: var(--radius); padding: 3px 4px; text-align: right; }
 	.color .hex:hover { border-color: var(--line); }
 	.color .hex:focus { border-color: var(--accent); background: var(--panel); outline: none; }
-	.color .hex.bad { border-color: #ff6464; }
+	.color .hex.bad { border-color: var(--err); }
+	/* 1色から作る */
+	.gen1 { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 10px; background: var(--panel-2); }
+	.gen1 summary { cursor: pointer; font-size: var(--fs-s); padding: 8px 0; color: var(--text); }
+	.gen1[open] { padding-bottom: 10px; }
+	.gen1 .gen-base { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--muted); margin: 2px 0 8px; }
+	.gen1 .gen-base input[type=color] { width: 30px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }
+	.gen1 .gen-out { display: flex; gap: 4px; margin: 8px 0; }
+	.gen1 .gen-out i { flex: 1; height: 24px; border-radius: var(--radius); }
+	.gen1 .field { margin-top: 6px; }
+	.gen1 .apply { width: 100%; margin-top: 4px; }
 
+	/* ---- つまみ・スイッチ・入力 ---- */
 	.row { display: grid; grid-template-columns: 96px 1fr 40px; align-items: center; gap: 8px; margin: 9px 0; }
-	.row label { color: #cfd0da; }
-	.row output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-	input[type=range] { width: 100%; accent-color: var(--accent); }
-	.toggle { display: flex; align-items: center; justify-content: space-between; margin: 9px 0; color: #cfd0da; gap: 10px; }
-	.switch { position: relative; width: 36px; height: 20px; flex: none; }
-	.switch input { opacity: 0; width: 0; height: 0; }
-	.switch span { position: absolute; inset: 0; background: #3a3b46; border-radius: 999px; transition: .2s; cursor: pointer; }
-	.switch span::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
-	.switch input:checked + span { background: var(--accent); }
-	.switch input:checked + span::before { transform: translateX(16px); }
-	.hidden { display: none !important; }
-	.field { margin: 10px 0; color: #cfd0da; }
+	.row label, .toggle, .field { color: var(--text-2); }
+	.row output { text-align: right; color: var(--muted); font: var(--fs-xs) var(--mono); font-variant-numeric: tabular-nums; }
+	/* 暗くして動かせない項目（ほかの設定しだいで使えるもの。2026-12-07 OLTO）：? の説明だけはそのまま読める */
+	.row > input, .row > output, .toggle > *, .field > * { transition: opacity var(--t-mid); }
+	.row > label { transition: color var(--t-mid); }
+	.dim-ck > label, .dim-ck > span { color: #5c5c57; transition: color var(--t-mid); }
+	.dim-ck > input, .dim-ck > output, .dim-ck > .switch, .dim-ck > .seg { opacity: .3; pointer-events: none; }
+	.dim-ck input[type=range]::-webkit-slider-thumb { border-color: var(--line-2); cursor: default; }
+	#pfallRow label::before { content: '└ '; color: var(--muted); }
+	.ne-reset { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); text-decoration: underline; cursor: pointer; }
+	.ne-reset:hover { color: var(--text); }
+	.ne-reset[hidden] { display: none; }
+	.color.pick-r { flex: none; } /* 行の右に置く色選び（ポップの縁の色）：項目名は左 */
+	.toggle { display: flex; align-items: center; justify-content: space-between; margin: 9px 0; gap: 10px; }
+	.field { margin: 10px 0; }
 	.field > span { display: block; margin-bottom: 6px; }
-	.edge-colors { display: flex; align-items: center; gap: 8px; }
-	.edge-sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #3a3b46; cursor: pointer; padding: 0; flex: none; }
-	.edge-sw.on { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,140,255,.25); }
-	.edge-custom { flex: 1; }
-	.hint { color: var(--muted); font-size: 11px; line-height: 1.55; margin: 8px 0 0; }
-	.note { display: flex; gap: 8px; align-items: flex-start; background: rgba(108,140,255,.1); border: 1px solid rgba(108,140,255,.35); border-radius: 8px; padding: 8px 10px; margin-top: 10px; color: #cfd6ff; font-size: 11.5px; line-height: 1.5; }
-	.note .btn { margin-left: auto; flex: none; }
+	/* スライダー：細い線＋四角いつまみ */
+	input[type=range] { width: 100%; accent-color: var(--accent); -webkit-appearance: none; appearance: none; height: 16px; background: transparent; }
+	input[type=range]::-webkit-slider-runnable-track { height: 2px; background: var(--line-2); }
+	input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; background: var(--bg); border: 2px solid var(--accent); border-radius: 0; cursor: pointer; }
+	/* オン／オフのスイッチ（2026/12/05）：オフは暗く沈ませ、オンだけティール＋白いつまみ。中に ON／OFF の文字 */
+	.switch { position: relative; width: 56px; height: 22px; flex: none; }
+	.switch input { opacity: 0; width: 0; height: 0; }
+	.switch span { position: absolute; inset: 0; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius); box-sizing: border-box; transition: background var(--t-mid), border-color var(--t-mid); cursor: pointer; font: 700 var(--fs-xs) var(--mono); letter-spacing: .08em; }
+	.switch span::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; border-radius: 1px; background: var(--line-2); transition: transform var(--t-mid) ease-out, background var(--t-mid); }
+	.switch span::after { content: "OFF"; position: absolute; right: 7px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+	.switch input:checked + span { background: var(--accent); border-color: var(--accent); }
+	.switch input:checked + span::before { background: #fff; transform: translateX(34px); }
+	.switch input:checked + span::after { content: "ON"; left: 8px; right: auto; color: var(--on-accent); }
+	.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+	/* 数字・文字の入力欄 */
+	.preset-new input, .size-dims .num input { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; }
 
-	.upload { display: flex; align-items: center; gap: 10px; }
-	.upload img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--panel-2); border: 1px solid var(--line); }
-	.btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
-	.btn:hover { border-color: #4a4b56; }
-	.btn.small { padding: 4px 9px; font-size: 12px; }
-	.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+	/* ---- ボタン ---- */
+	.btn, .apply { border: 1px solid var(--line-2); background: transparent; color: var(--text); border-radius: var(--radius); padding: 7px 12px; cursor: pointer; }
+	.btn:hover, .apply:hover { border-color: var(--accent); background: var(--panel-2); }
+	.btn.small { padding: 4px 9px; font-size: var(--fs-s); }
+	.btn.primary, .dl { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+	.btn.primary:hover, .btn.danger:hover { filter: brightness(1.1); }
+	.btn.danger { background: var(--err); border-color: var(--err); color: #1a0806; font-weight: 600; }
+	/* まとまりの最後の「標準に戻す」（2026/12/05） */
+	.reset-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+	.reset-std { border: 1px solid var(--line-2); background: transparent; color: var(--text); border-radius: var(--radius); padding: 4px 9px; font-size: var(--fs-s); cursor: pointer; } /* ふつうのボタン（小）と同じ形 */
+	.reset-std:hover:not(:disabled) { border-color: var(--accent); background: var(--panel-2); }
+	.reset-std:disabled { opacity: .35; cursor: default; }
+
+	/* ---- サイズタブ：大きさのカードと縦横比（16:9 など） ---- */
 	.sizes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-	.size-btn { border: 1.5px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 7px 8px; cursor: pointer; text-align: left; display: flex; align-items: center; gap: 8px; }
-	.size-btn i { display: block; border: 1.5px solid var(--muted); border-radius: 2px; flex: none; }
-	.size-btn small { display: block; color: var(--muted); font-size: 10.5px; }
-	.size-btn.on { border-color: var(--accent); }
-	.size-custom { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--muted); }
-	.size-custom input { width: 72px; background: #111216; border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; text-align: right; }
+	.size-btn { padding: 7px 8px; display: flex; align-items: center; gap: 8px; }
+	.size-btn > span { flex: 1; min-width: 0; }
+	.size-btn i { display: block; border: 1.5px solid var(--muted); border-radius: 0; flex: none; }
+	.size-btn small { display: block; color: var(--muted); font: var(--fs-xs) var(--mono); }
+	.size-btn .ratio { flex: none; font: 600 var(--fs-xs) var(--mono); color: var(--muted); border: 1px solid var(--line); padding: 1px 5px; border-radius: var(--radius); }
+	.size-btn.on .ratio { color: var(--accent); border-color: var(--accent); }
+	/* 幅・高さ：それぞれスライダー＋数字。右の鎖で2つをつなぐ（12-08 OLTO「縦横を別々に動かせるのは良い。文字ドラッグは分かりづらい」） */
+	.size-dims { display: grid; grid-template-columns: 34px 1fr auto 30px; grid-template-rows: auto auto; align-items: center; gap: 6px 8px; margin-top: 12px; color: var(--text-2); }
+	.size-dims .num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-s); }
+	.size-dims .num input { width: 64px; padding: 5px 6px; text-align: right; }
+	.size-dims .lockcol { grid-column: 4; grid-row: 1 / 3; align-self: stretch; display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; gap: 3px; padding: 4px 0; }
+	.size-dims .lockcol i { width: 8px; border-right: 1px solid var(--line-2); justify-self: center; transform: translateX(-4px); } /* 2つの行をつなぐかっこ */
+	.size-dims .lockcol i:first-child { border-top: 1px solid var(--line-2); }
+	.size-dims .lockcol i:last-child { border-bottom: 1px solid var(--line-2); }
+	.size-dims.unlocked .lockcol i { border-color: transparent; }
+	/* 幅・高さの数字：変わると桁ごとにくるっと回る（アニメーション見本 H-2・12-08 OLTO）。入力中はふつうの数字に戻す */
+	.odo-wrap { position: relative; display: inline-block; }
+	.odo-wrap .odo { position: absolute; inset: 1px 7px 1px 1px; display: flex; justify-content: flex-end; align-items: center; pointer-events: none; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+	.odo-wrap:not(:focus-within) input { color: transparent; }
+	.odo-wrap:focus-within .odo { display: none; }
+	.odo .d { display: inline-block; height: 1.25em; line-height: 1.25em; overflow: hidden; }
+	.odo .d > span { display: block; transition: transform var(--t-slow) cubic-bezier(.2, .8, .2, 1); }
+	.odo .d b { display: block; height: 1.25em; font-weight: inherit; text-align: center; }
+	@media (prefers-reduced-motion: reduce) { .odo .d > span { transition: none; } }
+	.size-lockline { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; color: var(--muted); font-size: var(--fs-xs); }
+	.size-lockline .ratio { font: 600 var(--fs-xs) var(--mono); color: var(--accent); }
+	.size-lock { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); cursor: pointer; }
+	.size-lock svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; }
+	.size-lock:hover { border-color: var(--line-2); color: var(--text); }
+	.size-lock.on { color: var(--accent); border-color: var(--accent); }
+	/* 南京錠：固定中は閉じ、外すと開く（12-08 OLTO。鎖はリンクに見えるのでやめた） */
+	.size-lock .open { display: none; }
+	.size-lock:not(.on) .shut { display: none; }
+	.size-lock:not(.on) .open { display: inline; }
 
-	.crop-back { position: fixed; inset: 0; background: rgba(8,8,12,.72); display: grid; place-items: center; z-index: 50; }
-	.crop-box { width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-	.crop-box h3 { margin: 0 0 4px; font-size: 15px; }
-	.crop-box p { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
-	.crop-view { display: block; width: 384px; height: 384px; border-radius: 10px; background: repeating-conic-gradient(#2a2b31 0 25%, #222328 0 50%) 0 0 / 20px 20px; cursor: grab; touch-action: none; }
-	.crop-zoom { display: flex; align-items: center; gap: 10px; margin: 12px 0 14px; color: #cfd0da; }
+
+	/* ---- その他タブ：お気に入りの設定・このソフトについて ---- */
+	.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+	.presets:empty::before { content: 'まだ保存した設定はありません'; color: var(--muted); font-size: var(--fs-s); }
+	.preset { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--radius); overflow: hidden; }
+	.preset button { border: 0; background: none; padding: 5px 10px; cursor: pointer; color: inherit; }
+	.preset button:hover { background: rgba(255,255,255,.06); }
+	.preset .del { padding: 5px 8px 5px 2px; color: var(--muted); }
+	/* お気に入りの設定を消す前の確認（12-08 5:19 OLTO） */
+	.confirm-pop { position: fixed; z-index: 50; width: 236px; padding: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 10px 24px rgba(0,0,0,.6); font-size: var(--fs-s); color: var(--text); animation: cpop-in var(--t-fast) ease-out; }
+	.confirm-pop p { margin: 0 0 10px; line-height: 1.5; overflow-wrap: anywhere; }
+	.confirm-pop .row2 { display: flex; gap: 6px; }
+	.confirm-pop .btn { flex: 1 1 0; }
+	.confirm-pop .btn.del-ok { background: var(--err); border-color: var(--err); color: #1a0d0b; font-weight: 600; }
+	@keyframes cpop-in { from { opacity: 0; transform: translateY(-4px); } }
+	.preset-new, .preset-io { display: flex; gap: 6px; margin-top: 6px; }
+	.preset-io .btn { flex: 1 1 0; } /* 書き出し・読み込みのボタンを右端まで、同じ幅で左右対称に（12-08 OLTO） */
+	.preset-new input { flex: 1; min-width: 0; padding: 5px 8px; }
+	/* 保存すると、名前の札が入力欄から上の一覧へ飛んでいって着地する（アニメーション見本 I-15・12-08 OLTO） */
+	.preset-ghost { position: fixed; z-index: 50; pointer-events: none; border: 1px solid var(--accent); background: var(--sel); border-radius: var(--radius); padding: 5px 10px; font-size: var(--fs-m); color: var(--text); white-space: nowrap; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+	.preset.landed { animation: preset-land .35s cubic-bezier(.34, 1.56, .64, 1); }
+	@keyframes preset-land { from { transform: scale(.6); } }
+	@media (prefers-reduced-motion: reduce) { .preset.landed { animation: none; } }
+	.upload { display: flex; align-items: center; gap: 10px; }
+	.upload img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--panel-2); border: 1px solid var(--line); } /* 円に入れる画像なので丸 */
+	.about-logo { height: 16px; width: auto; display: block; margin: 2px 0 10px; }
+	.about-ver { margin: 0; color: var(--muted); font-size: var(--fs-s); }
+	.about-copy { margin: 4px 0 6px; font-size: var(--fs-m); }
+	.credits { display: grid; grid-template-columns: auto 1fr; } /* 「：」の位置をそろえる */
+
+	/* ---- 画面の上に重ねる窓（画像の位置合わせ・確認・ソースなし） ---- */
+	.crop-back { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: grid; place-items: center; z-index: 50; }
+	.crop-box { width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+	.crop-box h3 { margin: 0 0 4px; font-size: var(--fs-l); }
+	.crop-box p { margin: 0 0 12px; color: var(--muted); font-size: var(--fs-s); }
+	.crop-view { display: block; width: 384px; height: 384px; border-radius: 0; background: repeating-conic-gradient(#222 0 25%, #1a1a1a 0 50%) 0 0 / 20px 20px; cursor: grab; touch-action: none; }
+	.crop-zoom { display: flex; align-items: center; gap: 10px; margin: 12px 0 14px; color: var(--text-2); }
 	.crop-zoom input { flex: 1; }
 	.crop-actions { display: flex; justify-content: flex-end; gap: 8px; }
+	/* 確認の窓（ブラウザの confirm() は OBS の中で止まるので使わない。2026/12/07） */
+	.confirm-box { width: 360px; }
+	.confirm-box p { color: var(--text-2); font-size: var(--fs-m); line-height: 1.6; margin: 6px 0 16px; }
+	.empty { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(18,18,18,.88); z-index: 40; text-align: center; }
+	.empty div { max-width: 420px; line-height: 1.7; color: var(--text-2); }
+	.empty b { display: block; font-size: var(--fs-l); margin-bottom: 6px; color: var(--text); }
+	/* 画面の下に出る短いお知らせ（数秒で消える。ブラウザの alert() の代わり。2026/12/07） */
+	.toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 12px); z-index: 60; max-width: min(460px, calc(100vw - 32px)); background: var(--panel-2); border: 1px solid var(--line-2); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 9px 14px; color: var(--text); font-size: var(--fs-s); line-height: 1.5; box-shadow: 0 10px 30px rgba(0,0,0,.5); opacity: 0; pointer-events: none; transition: opacity var(--t-mid) ease-out, transform var(--t-mid) ease-out; }
+	.toast.show { opacity: 1; transform: translate(-50%, 0); }
+	.toast.err { border-left-color: var(--err); }
+	@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
+	/* ---- ブラウザ版デモ・開発用だけで使う部品 ---- */
+	.demo-tag { font-size: var(--fs-s); font-weight: 700; color: #ffd79a; background: rgba(255,179,71,.14); border: 1px solid rgba(255,179,71,.45); border-radius: var(--radius); padding: 3px 10px; }
+	#player { height: 30px; max-width: 280px; }
+	.dl { margin-left: auto; text-decoration: none; font-weight: 700; padding: 7px 14px; border-radius: var(--radius); }
+	.dl:hover { filter: brightness(1.1); }
+	.demo-note { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 30; background: rgba(22,22,22,.96); border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 14px; color: var(--text-2); font-size: var(--fs-s); box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+	.demo-note.err { border-color: var(--err); color: var(--err); }
 
-	/* ウインドウを細くしたときは、プレビューを上に */
+	/* ===== 左のビジュアライザー一覧（2026/12/05） =====
+	   ビジュアライザーごとに1行。名前・種類・スタイル・音声（＋その音の小さなメーター）を出す。
+	   選んでいる行だけ、音声をその場で変えられる。左上のボタンで細い帯にたためる */
+	.vlist { position: relative; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+	/* 幅を変えるつまみ：一覧の右の境目をドラッグ（ダブルクリックで元の幅） */
+	.vl-resize { position: absolute; top: 0; right: -1px; bottom: 0; width: 7px; cursor: col-resize; z-index: 2; }
+	.vl-resize::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: transparent; transition: background var(--t-fast); }
+	.vl-resize:hover::after, .vl-resizing .vl-resize::after { background: var(--accent); }
+	.vl-resizing, .vl-resizing * { cursor: col-resize !important; user-select: none !important; }
+	.vl-folded .vl-resize { display: none; }
+	.vl-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 10px 14px; border-bottom: 1px solid var(--line); flex: none; }
+	.vl-head b { font-size: var(--fs-s); font-weight: 600; letter-spacing: .04em; color: var(--text-2); } /* 2026-12-07 OLTO「OBS内にある一覧だとわかる見出しに」（前は VISUALIZERS） */
+	.vl-fold { position: relative; width: 22px; height: 22px; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0; border-radius: var(--radius); } /* 道具のボタン：アイコンだけ（B3） */
+	.vl-fold:hover { background: var(--panel-2); color: var(--accent); }
+	/* たたむボタンを大きく分かりやすく（2026-12-07 23:23 OLTO）：枠付き 30px・矢印 20px */
+	.vl-fold { width: 30px; height: 30px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text-2); font-size: 20px; line-height: 1; display: grid; place-items: center; }
+	.vl-fold:hover { border-color: var(--accent); }
+	.vl-items { overflow-y: auto; flex: 1; min-height: 0; padding: 6px 0; }
+	.vi { margin: 2px 8px; padding: 8px 8px 8px 10px; border: 1px solid transparent; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 3px 9px; align-items: center; cursor: pointer; border-radius: var(--radius); }
+	.vi:hover { background: var(--panel-2); }
+	/* I-7 並べ替え：行をつかんで上下に動かすと、ほかの行がよける。左のつまみ印は乗せたときだけ出す（12-08 OLTO） */
+	.vi { position: relative; touch-action: pan-x; }
+	/* つまみ印は大きめ（2×3の点）で、いつも薄く出す。乗せると濃くなる（12-08 5:12 OLTO「入れ替えられることが分かりづらい。もっと大きく」） */
+	.vi { padding-left: 24px; }
+	.vi::before { content: ""; position: absolute; left: 7px; top: 26px; width: 10px; height: 16px; transform: translateY(-50%); background: radial-gradient(circle, var(--muted) 1.5px, transparent 1.9px) 0 0 / 5px 5.33px; opacity: .5; transition: opacity var(--t-fast); pointer-events: none; }
+	.vi:hover::before, .vi.drag::before { opacity: 1; }
+	.vi.drag { border-color: var(--accent); background: var(--sel); box-shadow: 0 8px 18px rgba(0,0,0,.55); z-index: 2; cursor: grabbing; }
+	.vl-items.sorting .vi:not(.drag) { pointer-events: none; }
+	.vl-items.sorting, .vl-items.sorting * { user-select: none; cursor: grabbing; }
+	.vi.on { border-color: var(--accent); background: var(--sel); cursor: default; }
+	.vi .th { grid-row: 1 / 3; width: 34px; height: 34px; background: var(--well); border: 1px solid var(--line); display: flex; gap: 1.5px; align-items: flex-end; padding: 4px 3px; }
+	.vi .th u { flex: 1; display: block; }
+	.vi .th.snap { padding: 0; overflow: hidden; }
+	.vi .th.snap img { width: 100%; height: 100%; display: block; object-fit: cover; }
+	.vi .nm { font-size: var(--fs-m); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; min-width: 0; }
+	.vi .nm span { overflow: hidden; text-overflow: ellipsis; cursor: text; }
+	/* 名前の書き換え：ダブルクリック、または鉛筆ボタン（行にマウスを乗せると出る） */
+	.vi .ren { flex: none; width: 18px; height: 18px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; display: grid; place-items: center; border-radius: var(--radius); }
+	.vi .ren svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+	.vi:hover .ren, .vi .ren:focus-visible { opacity: 1; }
+	.vi .ren:hover { color: var(--accent); }
+	.vi .nm input { width: 100%; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--accent); border-radius: var(--radius); padding: 1px 4px; outline: none; }
+	.vi .nm input.bad { border-color: var(--err); }
+	.vi .err { grid-column: 1 / -1; color: var(--err); font-size: var(--fs-s); }
+	.vi .tg { font: var(--fs-xs) var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.vi .au { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: var(--fs-s); color: var(--text-2); min-width: 0; }
+	.vi .au svg { width: 13px; height: 13px; flex: none; stroke: var(--muted); fill: none; stroke-width: 1.6; }
+	.vi .au .an { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.vi .au select { flex: 1; min-width: 0; max-width: none; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); padding: 4px 6px; border-radius: var(--radius); font-size: var(--fs-s); }
+	.vi .au .meter { width: 40px; flex: none; }
+	.vi .au .an.none { color: var(--muted); }
+	/* 一覧の作り直し（2026-12-07 23:25 OLTO決定）：閉じた行はプレビューと名前だけ。押して開くと、音声ソース・音のメーター・使用中のシーン。
+	   閉じた行には「音声ソース未設定」「どのシーンにも入っていない」ときだけ小さな印 */
+	.vi { grid-template-columns: 34px minmax(0, 1fr) auto; row-gap: 0; }
+	.vi .th { grid-row: 1; }
+	.vi.on { cursor: pointer; }
+	.vi .nm { grid-column: 2; }
+	.vi .mk { grid-column: 3; display: flex; gap: 2px; align-items: center; }
+	.vi .mk svg { width: 12px; height: 12px; display: block; stroke: var(--warn); fill: none; stroke-width: 1.6; }
+	.vi.open .mk { display: none; } /* 開いた中で文字で出すので、印は閉じた行だけ */
+	.vi .dt { grid-column: 1 / -1; display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); gap: 7px; flex-direction: column; min-width: 0; cursor: default; }
+	.vi.open .dt { display: flex; }
+	.vi .dt .au { margin-top: 0; }
+	.vi .dt .sc { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-s); color: var(--text-2); min-width: 0; line-height: 1.45; }
+	.vi .dt .sc svg { width: 13px; height: 13px; flex: none; stroke: var(--muted); fill: none; stroke-width: 1.6; margin-top: 2px; }
+	.vi .dt .warn { color: var(--warn); }
+	/* 使用中のシーン：数だけ出し、横の一覧ボタンに乗せる（押す）と縦に並べて見せる（12-08 1:20 OLTO「シーンが多いとつらい」） */
+	.vi .dt .sc .scbtn { flex: none; width: 20px; height: 18px; margin: 1px 0 0 auto; /* 右端に寄せる（12-08 1:25 OLTO）。文字の見た目の高さに合わせて 2px 下げた（1:26 OLTO） */ padding: 0; display: grid; place-items: center; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text-2); border-radius: var(--radius); cursor: pointer; }
+	.vi .dt .sc .scbtn svg { width: 12px; height: 12px; margin: 0; stroke: currentColor; }
+	.vi .dt .sc .scbtn:hover, .vi .dt .sc .scbtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+	.scpop { max-width: 220px; padding: 6px 0; }
+	.scpop b { display: block; padding: 0 11px 4px; font-weight: 600; color: var(--muted); font-size: var(--fs-xs); }
+	.scpop ul { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+	.scpop li { padding: 3px 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.vi .dt .warn svg { stroke: var(--warn); }
+	.vl-folded .vi .mk, .vl-folded .vi .dt { display: none; }
+	.vl-foot { padding: 10px 14px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-s); line-height: 1.5; flex: none; }
+	.vl-folded .vl-head b, .vl-folded .vi .nm, .vl-folded .vi .tg, .vl-folded .vi .au, .vl-folded .vl-foot { display: none; }
+	.vl-folded .vl-head { justify-content: center; padding: 12px 0 10px; }
+	.vl-folded .vi { display: block; margin: 4px 6px; padding: 5px; }
+
+	/* ---- 細い画面（820px以下）：一覧を隠し、プレビューを上・設定を下に。「編集中・音声」の欄を右の列の上に出す ---- */
 	@media (max-width: 820px) {
-		.app { grid-template-columns: 1fr; grid-template-rows: auto 38vh minmax(0, 1fr); }
+		.app, .app.vl-folded { grid-template-columns: 1fr; grid-template-rows: auto 38vh minmax(0, 1fr); }
 		aside { border-left: 0; border-top: 1px solid var(--line); }
 		.themes { grid-template-columns: repeat(5, 1fr); }
+		.vlist { display: none; }
+		.src-box { display: grid; }
 	}
-	.empty { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(15,16,20,.86); z-index: 40; text-align: center; }
-	.empty div { max-width: 420px; line-height: 1.7; color: #cfd0da; }
-	.empty b { display: block; font-size: 15px; margin-bottom: 6px; color: var(--text); }
-	.live.mock .dot { background: #ffb347; box-shadow: 0 0 0 3px rgba(255,179,71,.18); }
-	.logo { height: 18px; width: auto; display: block; margin-right: 6px; flex: none; user-select: none; -webkit-user-drag: none; }
-	.about-logo { height: 16px; width: auto; display: block; margin: 2px 0 10px; }
-	.about-ver { margin: 0; color: var(--muted); font-size: 12px; }
-	.about-copy { margin: 4px 0 6px; font-size: 12.5px; }
-	/* ブラウザ版デモ・開発用だけで使う部品 */
-	.demo-tag { font-size: 11px; font-weight: 700; color: #ffd79a; background: rgba(255,179,71,.14); border: 1px solid rgba(255,179,71,.45); border-radius: 999px; padding: 3px 10px; }
-	#player { height: 30px; max-width: 280px; }
-	.dl { margin-left: auto; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; padding: 7px 14px; border-radius: 8px; }
-	.dl:hover { filter: brightness(1.1); }
-	.demo-note { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 30; background: rgba(23,24,28,.96); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; color: #cfd0da; font-size: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
-	.demo-note.err { border-color: #ff6464; color: #ffc2c2; }
+
+	/* ===== 部品の反応をそろえる（2026-12-07 B1・B2・B5・B6・B7） ===== */
+	/* B1「選んでいる」の見せ方は2種類だけ：
+	   ・小さな切り替え（タブ・種類・切り替えボタン）＝ティールで塗る（上の .tabs / .kind-btn / .seg）
+	   ・絵のあるカード・一覧の行＝ティールの枠＋右上の点。色＝ティールの枠＋うすい輪 */
+	.size-btn.on::after, .vi.on::after { content: ""; position: absolute; right: 6px; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+	.vi { position: relative; }
+	.vl-folded .vi.on::after { right: 3px; top: 3px; }
+	.pal.on, .edge-sw.on, .bg-sw.on, .bg-pick.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-a); }
+	/* B2 カーソルを乗せたとき：大きなボタン（タブ・種類・スタイル・形）だけ膨らむ（下の「動き」）。
+	   小さなものは「地が少し明るく＋枠がティール」、色は「枠がティール」でそろえる */
+	.seg button { transition: background var(--t-fast), color var(--t-fast); }
+	.seg button:not(.on):hover { background: var(--line); color: var(--text); }
+	.size-btn, .vi, .color, .preset, .btn, .apply, .reset-std, .vl-fold, .gen1 summary { transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast); }
+	.size-btn:not(.on):hover, .vi:not(.on):hover, .color:hover, .preset:hover { background: var(--panel-2); border-color: var(--accent); }
+	.pal, .edge-sw, .bg-sw, .bg-pick { transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+	.pal:not(.on):not(.empty):hover, .edge-sw:not(.on):hover, .bg-sw:not(.on):hover, .bg-pick:not(.on):hover { border-color: var(--accent); }
+	.gen1 summary:hover { color: var(--accent); }
+	/* B5 キーボードで移動したとき（Tab）：押せる部品すべてに同じティールの輪 */
+	:where(button, select, summary, input[type=range], input[type=color], a, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	:where(.hfield select, .preset-new input, .size-dims .num input, .vi .au select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+	/* B6 押せる範囲を広げる（見た目の大きさはそのまま、まわりの見えない部分も押せる）：28px 以上に */
+	.vl-fold::before { content: ""; position: absolute; inset: -3px; }
+	.vi .ren { position: relative; }
+	.vi .ren::before { content: ""; position: absolute; inset: -5px; }
+	.switch::before { content: ""; position: absolute; inset: -3px -2px; }
+	/* B7 0〜2 のつまみ：標準（1.00＝真ん中）に小さな目盛り（JSの DISP02） */
+	input[type=range].std { background: linear-gradient(var(--muted), var(--muted)) center / 2px 10px no-repeat; }
+	/* H-6 標準でカチッ（本数・太さ）：標準に合うと真ん中の目盛りが光り、つまみが少しふくらむ */
+	input[type=range].std { transition: background var(--t-fast); }
+	input[type=range].std.hit { background: linear-gradient(var(--accent), var(--accent)) center / 2px 22px no-repeat, radial-gradient(closest-side, rgba(89,197,200,.5), transparent) center / 12px 30px no-repeat; }
+	input[type=range].hit::-webkit-slider-thumb { transform: scale(1.25); background: var(--accent); }
+	input[type=range].hit + output { color: var(--accent); }
+	aside input[type=range]::-webkit-slider-thumb { transition: transform var(--t-fast) var(--ease-bounce, cubic-bezier(.3,1.6,.5,1)); }
+	/* B10「視差効果を減らす」（OSの設定）がオンのときは、すべての動きを止める */
+	@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+	/* ===== 「？」の説明（B8・2026-12-07 OLTO が選んだ項目だけ） =====
+	   項目名の右の小さな丸い「？」。乗せると約0.3秒後、キーボードで選ぶとすぐ、項目の下に吹き出しで出る（ふわっと下から）。押しても出し入れできる */
+	.q { position: relative; display: inline-grid; place-items: center; width: 15px; height: 15px; margin: 0 0 0 5px; padding: 0; vertical-align: 1px; flex: none;
+		border: 1px solid var(--line-2); border-radius: 50%; background: transparent; color: var(--muted); font: 700 9.5px/1 var(--mono); cursor: help;
+		transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast); }
+	.q::before { content: ""; position: absolute; inset: -7px; } /* 押せる範囲は 28px 以上 */
+	.q:hover, .q[aria-expanded="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+	.group h2 .q { margin-left: 2px; }
+	.tip { position: fixed; z-index: 70; max-width: 260px; padding: 8px 11px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius);
+		color: var(--text-2); font-size: var(--fs-s); line-height: 1.6; box-shadow: 0 10px 24px rgba(0,0,0,.5); pointer-events: none;
+		opacity: 0; transform: translateY(4px); transition: opacity var(--t-mid) ease-out, transform var(--t-mid) ease-out; }
+	.tip.show { opacity: 1; transform: translateY(0); }
+	.tip::before { content: ""; position: absolute; top: -5px; left: var(--ax, 16px); width: 8px; height: 8px; margin-left: -4px; background: var(--panel-2);
+		border-left: 1px solid var(--line-2); border-top: 1px solid var(--line-2); transform: rotate(45deg); }
+	.row { grid-template-columns: 138px 1fr 40px; } /* 「？」のぶん、項目名の幅を少し広げた */
+	/* ===== 右の操作画面をひと回り大きく（2026-12-07 19:48 OLTO「幅を広げて、ボタンなども全体的に少し大きく」） =====
+	   幅 380→440px。文字の大きさの段（--fs-*）を右の操作画面の中だけ 1px ずつ上げ、ボタン・スイッチ・つまみも少し大きく */
+	:root { --panel-w: 440px; }
+	aside { --fs-xs: 11.5px; --fs-s: 13px; --fs-m: 14px; --fs-l: 16px; --fs-xl: 20px; font-size: var(--fs-m); }
+	aside .row { grid-template-columns: 150px 1fr 46px; margin: 11px 0; }
+	aside .tabs button { padding: 10px 0 9px; }
+	aside .seg button { padding: 6px 12px; }
+	aside .seg.full button { padding: 8px 4px; }
+	aside .btn.small { padding: 6px 11px; }
+	aside .switch { width: 62px; height: 26px; }
+	aside .switch span::before { width: 18px; height: 18px; }
+	aside .switch input:checked + span::before { transform: translateX(36px); }
+	/* I-6 ゼリーのスイッチ：押した瞬間につまみが横にのび、行き先で縮んで止まる（12-08 OLTO「オンオフのスイッチ全般に」） */
+	.switch span::before { transition: transform var(--t-mid) ease-out, width var(--t-mid) ease-out, background var(--t-mid); }
+	.switch.go span::before { width: 24px; }
+	.switch.go input:checked + span::before { transform: translateX(24px); }
+	aside .switch.go span::before { width: 30px; }
+	aside .switch.go input:checked + span::before { transform: translateX(24px); }
+	aside input[type=range] { height: 20px; }
+	aside input[type=range]::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -6px; }
+	aside .q { width: 17px; height: 17px; font-size: 10.5px; }
+	/* 「?」の文字は字体によって上下にずれて見えるので、図形（SVG）で真ん中に描く（2026-12-07 23:27 OLTO「中心からずれて見える」） */
+	.q { font-size: 0 !important; color: var(--muted); vertical-align: middle; margin-top: -2px; }
+	.q::after { content: ""; position: absolute; left: 50%; top: 50%; transform: translate(calc(-50% - .7px), -50%); /* 見た目の補正（12-08 1:11 OLTO）：「?」は上の曲がりが右にふくらむので、計算上の真ん中より 0.7px 左へ */ width: 7px; height: 10px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M2.4 4.6a2.6 2.6 0 1 1 3.9 2.2c-.8.5-1.3 1-1.3 1.9v.6' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round'/%3E%3Ccircle cx='5' cy='12.3' r='1.15'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M2.4 4.6a2.6 2.6 0 1 1 3.9 2.2c-.8.5-1.3 1-1.3 1.9v.6' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round'/%3E%3Ccircle cx='5' cy='12.3' r='1.15'/%3E%3C/svg%3E") center / contain no-repeat; }
+	/* 切り替えボタンの項目（バーの形・周りの形・塗り分け方など）は、項目名の横に並べる（2026-12-07 20:24 OLTO。ボタンは少し小さく） */
+	aside .field:has(> .seg.full) { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 8px; }
+	aside .field:has(> .seg.full) > span { margin: 0; }
+	aside .field > .seg.full button { padding: 6px 2px; font-size: var(--fs-s); }
+	/* 詳細設定の中の小見出し「見た目」「動き」は出さない（2026-12-07 23:17 OLTO「いらない」）。まとまりの区切りもつめる */
+	#subLook > h3.sub, #subMotion > h3.sub { display: none; }
+	#subLook + #subMotion { margin-top: 0; }
+
+	/* ===== 目立ち度の3段（2026-12-07 21:53 OLTO「項目名よりボタンが目立っている」） =====
+	   1番＝上のタブ（デザイン・カラー…）／2番＝まとまりの名前（種類・スタイル・形…）／3番＝中のボタン（形のカードの名前に合わせる＝13px・ふつうの太さ） */
+	aside .tabs button { font-size: var(--fs-l); font-weight: 700; gap: 5px; }
+	aside .tabs button svg { width: 20px; height: 20px; }
+	aside .group h2 { font-size: 15px; font-weight: 700; letter-spacing: .06em; }
+	aside .group h2::before { width: 12px; }
+	aside .kind-btn { font-size: var(--fs-s); font-weight: 500; }
+	aside .style-card b { font-size: var(--fs-s); font-weight: 500; letter-spacing: .02em; }
+	aside .style-card.on b, aside .theme-card.on b, aside .kind-btn.on { font-weight: 700; }
+
+	/* ===== 動き ===== */
+	/* 大きめのボタン（上のタブ・種類・スタイル・形）：カーソルが乗ると少し膨らみ、押したら元の大きさに戻る（2026/12/06 OLTO） */
+	.tabs button, .kind-btn, .style-card, .theme-card { transition: transform var(--t-fast) ease-out, box-shadow var(--t-fast) ease-out; }
+	.tabs button:hover:not(.popped), .kind-btn:hover:not(.popped), .style-card:not(.soon):hover:not(.popped), .theme-card:hover:not(.popped) {
+		transform: scale(1.05); position: relative; z-index: 2; box-shadow: 0 6px 16px rgba(0,0,0,.45);
+	}
+	@media (prefers-reduced-motion: reduce) { .tabs button, .kind-btn, .style-card, .theme-card { transition: none; } }
+	/* I-11 タブのアイコンがそれぞれ動く（乗せたとき）：デザイン＝バーが順に跳ねる、カラー＝パレットが回る、動き＝波が流れる、縦横比＝枠が横長⇔縦長にのびる、その他＝点が順に跳ねる（12-08 OLTO） */
+	#tabs svg { overflow: visible; }
+	#tabs svg path, #tabs svg rect, #tabs svg circle { transform-box: fill-box; transform-origin: center; }
+	#tabs [data-tab=design]:hover svg path { animation: tab-hop .4s cubic-bezier(.3,1.6,.5,1); }
+	#tabs [data-tab=design]:hover svg path:nth-child(2), #tabs [data-tab=other]:hover svg circle:nth-child(2) { animation-delay: .06s; }
+	#tabs [data-tab=design]:hover svg path:nth-child(3), #tabs [data-tab=other]:hover svg circle:nth-child(3) { animation-delay: .12s; }
+	#tabs [data-tab=design]:hover svg path:nth-child(4) { animation-delay: .18s; }
+	#tabs [data-tab=design] svg path { transform-origin: bottom; }
+	@keyframes tab-hop { 50% { transform: translateY(-3px); } }
+	#tabs [data-tab=color]:hover svg { animation: tab-spin .6s cubic-bezier(.4,0,.2,1); }
+	@keyframes tab-spin { to { transform: rotate(360deg); } }
+	#tabs [data-tab=motion]:hover svg path { stroke-dasharray: 6 3; animation: tab-flow .6s linear infinite; }
+	@keyframes tab-flow { to { stroke-dashoffset: -9; } }
+	#tabs [data-tab=size]:hover svg { animation: tab-ratio .6s cubic-bezier(.3,1.6,.5,1); }
+	@keyframes tab-ratio { 35% { transform: scale(1.2, .8); } 70% { transform: scale(.85, 1.15); } }
+	#tabs [data-tab=other]:hover svg circle { animation: tab-hop .4s cubic-bezier(.3,1.6,.5,1); }
+	/* 種類のボタン：カーソルが乗るとポヨンと弾んで少し大きくなり、ボタンが下に伸びて、その中に種類の説明が出る（2026/12/06 OLTO。前は下に1行で出していた） */
+	.kind-btn:hover:not(.popped), .kind-btn:focus-visible:not(.popped) {
+		transform: scale(1.06); z-index: 3; background: var(--line); color: var(--text); border-radius: var(--radius) var(--radius) 0 0;
+		border-right-color: transparent; box-shadow: none; filter: drop-shadow(0 8px 12px rgba(0,0,0,.5)); /* 影はボタン＋伸びた部分をまとめて1つに（つなぎ目に線が出ない） */
+		animation: kindPoyon .5s ease-out;
+	}
+	.kind-btn:has(+ .kind-btn:hover:not(.popped)), .kind-btn:has(+ .kind-btn:focus-visible:not(.popped)) { border-right-color: transparent; } /* となりとの仕切り線も消す */
+	.kind-btn.on:hover:not(.popped), .kind-btn.on:focus-visible:not(.popped) { background: var(--accent); color: var(--on-accent); }
+	@keyframes kindPoyon { 0% { transform: scale(1); } 35% { transform: scale(1.14, 1.1); } 60% { transform: scale(1.01, 1.03); } 80% { transform: scale(1.08); } 100% { transform: scale(1.06); } }
+	/* 伸びた部分：上の端を軸に、手前に90度折りたたまれて見えなかった部分が、パタンとまっすぐになって見えるようになる（2026/12/06 OLTO。rotateX がプラス＝手前に折れている）。ボタンと同じ地・同じ文字色で、1px 重ねてすき間なくつなげる（下の項目の上に重なり、配置は動かさない） */
+	.kind-sub { position: absolute; left: 0; right: 0; top: calc(100% - 1px); padding: 3px 8px 9px; background: inherit; color: inherit; border-radius: 0 0 var(--radius) var(--radius);
+		font-size: var(--fs-xs); font-weight: 500; line-height: 1.45; text-align: center; white-space: normal; backface-visibility: hidden;
+		transform-origin: top; transform: perspective(300px) rotateX(90deg); opacity: 0; pointer-events: none; transition: transform var(--t-fast) ease-in, opacity var(--t-fast) ease-in; }
+	.kind-sub::after { content: ''; position: absolute; inset: 0; background: #000; opacity: 0; border-radius: inherit; pointer-events: none; } /* 開くときの影（折れていて暗い→開いて明るく） */
+	.kind-btn:hover:not(.popped) .kind-sub, .kind-btn:focus-visible:not(.popped) .kind-sub { transform: perspective(300px) rotateX(0deg); opacity: 1; pointer-events: auto; transition: none; animation: kindFold .5s ease-out .08s both; } /* 乗っていても閉じず、押せば選べる */
+	.kind-btn:hover:not(.popped) .kind-sub::after, .kind-btn:focus-visible:not(.popped) .kind-sub::after { animation: kindFoldShade .5s ease-out .08s both; }
+	@keyframes kindFold { 0% { transform: perspective(300px) rotateX(90deg); opacity: 0; } 15% { opacity: 1; } 55% { transform: perspective(300px) rotateX(-12deg); } 75% { transform: perspective(300px) rotateX(5deg); } 90% { transform: perspective(300px) rotateX(-2deg); } 100% { transform: perspective(300px) rotateX(0deg); opacity: 1; } }
+	@keyframes kindFoldShade { 0% { opacity: .6; } 55% { opacity: .05; } 75% { opacity: .15; } 100% { opacity: 0; } }
+	.kind-btn:not(:last-child) .kind-sub { right: -1px; } /* ボタンの右の仕切り線（1px）の幅ぶんも伸ばして、右側の段差をなくす */
+	@media (prefers-reduced-motion: reduce) { .kind-btn:hover:not(.popped) { animation: none; } .kind-btn:hover:not(.popped) .kind-sub, .kind-btn:hover:not(.popped) .kind-sub::after { animation: none; } }
+	/* 自作の色選び（OK ボタンつき。12-08 6:35 OLTO「選び終わったら OK を押して閉じたい」）。ブラウザ標準の色選びは閉じ方が分かりづらいので置きかえた */
+	.cpk { position: fixed; z-index: 60; width: 232px; padding: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 10px 24px rgba(0,0,0,.6); animation: cpop-in var(--t-fast) ease-out; user-select: none; }
+	.cpk-sv { position: relative; height: 150px; border-radius: var(--radius); cursor: crosshair; touch-action: none; }
+	.cpk-hue { position: relative; height: 12px; margin-top: 10px; border-radius: 6px; cursor: pointer; touch-action: none; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+	.cpk-sv i, .cpk-hue i { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; box-sizing: border-box; }
+	.cpk-hue i { top: 50%; }
+	.cpk-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+	.cpk-sw { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
+	.cpk-hex { flex: 1 1 auto; min-width: 0; font: var(--fs-xs) var(--mono); letter-spacing: .02em; text-transform: uppercase; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 6px; }
+	.cpk-hex:focus { border-color: var(--accent); outline: none; }
+	.cpk .btn { flex: none; padding: 6px 16px; }
 </style>
 </head>
 <body>
 <div class="app">
 	<header>
 		<img class="logo" src="img/logo.png" alt="Sound Visualizer">
-		<label class="hfield" id="targetField">編集中
-			<select id="target"></select>
-		</label>
 		<span class="demo-tag hidden" id="demoTag"></span>
-		<label class="hfield">音声
-			<select id="audioSrc"></select>
-			<span class="meter" title="音が届いているか"><i id="meter"></i></span>
-		</label>
 		<audio id="player" class="hidden" controls loop></audio>
 		<input type="file" id="musicFile" accept="audio/*" hidden>
 		<a class="dl hidden" id="dlLink" href="#download" target="_blank" rel="noopener">ダウンロード</a>
 	</header>
 
+	<nav class="vlist" id="vlist">
+		<div class="vl-head"><b>OBS内の一覧</b><button class="vl-fold" id="vlFold" title="一覧をたたむ">‹</button></div>
+		<div class="vl-items" id="vlItems"></div>
+		<div class="vl-foot">ビジュアライザーの追加は、OBSのソースの「＋」から</div>
+		<div class="vl-resize" id="vlResize" title="ドラッグで幅を変える（ダブルクリックで元の幅）"></div>
+	</nav>
+
 	<div class="stage-wrap">
 		<div class="stage-area" id="stageArea">
-			<div class="stage bg-scene" id="stage"><canvas id="main"></canvas></div>
+			<div class="stage-frame"><div class="stage bg-scene" id="stage"><canvas id="main"></canvas></div></div>
 		</div>
 		<div class="stage-bar">
-			<span>背景</span>
+			<!-- プレビューの背景サンプル：デフォルト（暗めの青のグラデーション）・透過・ライト・ダークの4つ（12-08 OLTO） -->
+			<span>背景サンプル</span>
 			<div class="seg" id="bg">
 				<button data-bg="scene">デフォルト</button>
 				<button data-bg="checker">透過</button>
-				<button data-bg="sample">背景サンプル</button>
+				<button data-bg="light">ライト</button>
+				<button data-bg="dark">ダーク</button>
 			</div>
-			<span class="bg-sample hidden" id="bgSample">
-				<button class="bg-sw" data-c="#2a2b30" title="暗いグレー" style="background:#2a2b30"></button>
-				<button class="bg-sw" data-c="#e8e9ec" title="明るいグレー" style="background:#e8e9ec"></button>
-				<label class="bg-pick" title="好きな色"><input type="color" id="bgColor"></label>
-			</span>
 			<span class="size-tag" id="sizeTag"></span>
 			<span class="live" id="live"><span class="dot"></span><span id="liveText">変更はすぐOBSに反映</span></span>
 		</div>
 	</div>
 
 	<aside>
+		<section class="src-box">
+			<label class="hfield" id="targetField">編集中
+				<select id="target"></select>
+			</label>
+			<label class="hfield">音声
+				<select id="audioSrc"></select>
+				<span class="meter" title="音が届いているか"><i id="meter"></i></span>
+			</label>
+		</section>
 		<nav class="tabs" id="tabs">
 			<button data-tab="design" class="on">デザイン</button>
 			<button data-tab="color">カラー</button>
 			<button data-tab="motion">動き</button>
+			<button data-tab="size">縦横比</button>
 			<button data-tab="other">その他</button>
 		</nav>
 		<div class="tab-body">
-			<!-- デザイン：スタイル → 形 → その形の設定 → そのスタイルの設定 -->
+			<!-- デザイン：種類 → スタイル → 形 → そのスタイルの設定 → その形の設定 → 見た目の調整 -->
 			<div class="tab on" data-tab="design">
+				<section class="group">
+					<h2>種類</h2>
+					<div class="kinds" id="kinds"></div>
+					<p class="kind-desc" id="kindDesc"></p>
+				</section>
 				<section class="group">
 					<h2>スタイル</h2>
 					<div class="styles" id="styles"></div>
-				</section>
-				<section class="group" data-style="neon">
-					<h2>ネオンの設定</h2>
-					<div class="row"><label for="glow">光の強さ</label><input type="range" id="glow" min="0" max="1" step="0.05"><output id="glowV"></output></div>
-				</section>
-				<section class="group" data-style="pop">
-					<h2>ポップの設定</h2>
-					<div class="toggle"><span>縁をつける</span><label class="switch"><input type="checkbox" id="pline"><span></span></label></div>
-					<div class="field" id="pcolorField"><span>縁の色</span>
-						<div class="edge-colors">
-							<button class="edge-sw" data-c="#ffffff" title="白" style="background:#ffffff"></button>
-							<button class="edge-sw" data-c="#1d1730" title="黒" style="background:#1d1730"></button>
-							<button class="edge-sw" data-c="#fff1d6" title="クリーム" style="background:#fff1d6"></button>
-							<button class="edge-sw" data-c="#ffe14d" title="レモン" style="background:#ffe14d"></button>
-							<label class="color edge-custom"><input type="color" id="pcolor"><span>好きな色</span></label>
-						</div>
-					</div>
-					<div class="toggle"><span>影をつける</span><label class="switch"><input type="checkbox" id="pshadow"><span></span></label></div>
+					<p class="theme-desc hidden" id="styleSoon">ネオン・ポップ・クールは、この種類の描き方を用意してから選べるようにします（準備中）。</p>
 				</section>
 				<section class="group">
 					<h2>形</h2>
@@ -268,34 +686,76 @@
 					<p class="theme-desc" id="themeDesc"></p>
 					<p class="hint hidden" id="themeHint"></p>
 				</section>
-				<section class="group">
-					<h2>大きさ</h2>
-					<div class="sizes" id="sizes"></div>
-					<div class="size-custom">幅 <input type="number" id="sw" min="16" max="7680"> × 高さ <input type="number" id="sh" min="16" max="4320"> px</div>
-					<p class="hint" id="sizeHint">OBSの画面上で伸び縮みさせるより、ここで大きさを合わせたほうが線がくっきり描けます。</p>
+				<!-- スタイルの設定（ネオン・グリッチ・一筆書き・ポップ）。2026-12-07 OLTO：「スタイルのすぐ下に形」「形のすぐ下にスタイルの設定」。見出しは必ず「（スタイル名）固有の設定」と書く -->
+				<section class="group" data-style="neon">
+					<h2>ネオン固有の設定</h2>
+					<div class="row"><label for="glow">本体の光量<button type="button" class="q" data-tip="バーやドット、線など、形そのものの発光量です。0 にすると光らなくなります。" aria-label="説明">?</button></label><input type="range" id="glow" min="0" max="1" step="0.05"><output id="glowV"></output></div>
+					<!-- 縁を光らせる（オン・オフ）→ 縁の光の色 → 縁の光量 → 縁の太さ。ポップの「縁をつける」とそろえた（12-08 6:27 OLTO） -->
+					<div class="toggle"><span>縁を光らせる<button type="button" class="q" data-tip="形の縁を、ネオン管のような明るい線でなぞります。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="nedge"><span></span></label></div>
+					<div class="toggle" id="necolorField"><span>縁の光の色<button type="button" class="ne-reset" id="neReset" title="本体と同じ色に戻します">本体の色に戻す</button></span><label class="color pick-r"><input type="color" id="necolor" aria-label="縁の光の色"><input class="hex" id="necv" maxlength="7" spellcheck="false" autocomplete="off" placeholder="本体の色" title="色のコード（例：#FFFFFF）を直接入力できます"></label></div>
+					<div class="row" id="eglowRow"><label for="eglow">縁の光量<button type="button" class="q" data-tip="縁の光の明るさです。" aria-label="説明">?</button></label><input type="range" id="eglow" min="0" max="1" step="0.05"><output id="eglowV"></output></div>
 				</section>
-
+				<section class="group" data-style="glitch">
+					<h2>グリッチ固有の設定</h2>
+					<div class="row"><label for="gnoise">ノイズの強さ</label><input type="range" id="gnoise" min="0" max="2" step="0.05"><output id="gnoiseV"></output></div>
+				</section>
+				<section class="group" data-style="ippitsu">
+					<h2>ストローク固有の設定</h2>
+					<div class="toggle"><span>線の発光<button type="button" class="q" data-tip="線のうしろにぼんやりした光を足します。キックで少し強まります。オフにすると線だけになります。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="iglow"><span></span></label></div>
+				</section>
+				<section class="group" data-style="pop">
+					<h2>ポップ固有の設定</h2>
+					<div class="toggle"><span>縁をつける</span><label class="switch"><input type="checkbox" id="pline"><span></span></label></div>
+					<!-- 縁の色：最初は白。色見本は置かず、自分で選ぶだけ（12-08 2:04 OLTO）。項目名はほかの行と同じく左、色を選ぶ所だけ右（12-08 2:07 OLTO） -->
+					<div class="toggle" id="pcolorField"><span>縁の色</span><label class="color pick-r"><input type="color" id="pcolor" aria-label="縁の色"><input class="hex" id="pcv" maxlength="7" spellcheck="false" autocomplete="off" title="色のコード（例：#FFFFFF）を直接入力できます"></label></div>
+					<div class="toggle"><span>影をつける</span><label class="switch"><input type="checkbox" id="pshadow"><span></span></label></div>
+				</section>
 				<section class="group">
-					<h2 id="shapeTitle">バーの設定</h2>
-					<div class="row" data-for="bars orbit dots frame"><label for="count">本数</label><input type="range" id="count" min="8" max="128" step="2"><output id="countV"></output></div>
-					<div class="row" data-for="wave"><label for="layers">層の数</label><input type="range" id="layers" min="1" max="5" step="1"><output id="layersV"></output></div>
-					<div class="field" data-for="wave"><span>リズムへの反応</span><div class="seg full" id="wreact" style="grid-template-columns:1fr 1fr"><button data-v="drops">水滴</button><button data-v="pulse">波動</button></div></div>
-					<div class="field" data-for="bars"><span>バーの形</span><div class="seg full" id="bshape" style="grid-template-columns:repeat(3,1fr)"><button data-v="round">丸</button><button data-v="square">四角</button><button data-v="blocks">ブロック</button></div></div>
-					<div class="field" data-for="frame"><span>バーの形</span><div class="seg full" id="fshape" style="grid-template-columns:repeat(3,1fr)"><button data-v="square">角バー</button><button data-v="blocks">ブロック</button><button data-v="line">ライン</button></div></div>
-					<div class="field" data-for="orbit"><span>周りの形</span><div class="seg full" id="oshape" style="grid-template-columns:repeat(3,1fr)"><button data-v="arcs">ブロック</button><button data-v="bars">バー</button><button data-v="line">ライン</button></div></div>
-					<div class="toggle" data-for="orbit"><span>回転する</span><label class="switch"><input type="checkbox" id="spin"><span></span></label></div>
-					<div class="toggle" data-for="orbit"><span>中央の円に光の縁</span><label class="switch"><input type="checkbox" id="orim"><span></span></label></div>
-					<div class="toggle" data-for="orbit"><span>中央を透過する</span><label class="switch"><input type="checkbox" id="ohole"><span></span></label></div>
-					<p class="hint" data-for="orbit">オンにすると中央の円を塗らず、後ろのカメラ映像などが見えます。中央の画像を選んでいるときは画像が優先されます。</p>
-					<div class="toggle" data-for="bars orbit dots"><span>ピークを表示</span><label class="switch"><input type="checkbox" id="peaks"><span></span></label></div>
-					<div class="toggle" data-for="bars"><span>上下対称にする</span><label class="switch"><input type="checkbox" id="mirror"><span></span></label></div>
-					<div class="field" data-for="orbit"><span>中央の画像</span>
-						<div class="upload">
-							<img id="imgPrev" alt="">
-							<button class="btn" id="imgPick">画像を選ぶ</button><input type="file" id="img" accept="image/*" hidden>
-							<button class="btn hidden" id="imgAdjust">位置を調整</button>
-							<button class="btn" id="imgClear">外す</button>
+					<h2 id="shapeTitle">詳細設定</h2>
+					<div class="sub-block" id="subLook"><h3 class="sub">見た目</h3>
+						<!-- 2026-12-08 1:09 OLTO コメント：形の選び方（バーの形・周りの形など）と出し方を詳細設定のいちばん上に。上の項目が出たり消えたりして位置が動くのを避ける -->
+						<!-- 一筆書きの角の形（ishape）。2026-12-06 OLTO：一筆書きの設定から、形の設定の「バーの形」の場所へ移した（バー・フレームは「バーの形」、ほかの形は「角の形」と出す） -->
+						<div class="field" data-only-style="ippitsu"><span id="ishapeLabel">バーの形</span><div class="seg full" id="ishape" style="grid-template-columns:repeat(2,1fr)"><button data-v="square">四角</button><button data-v="round">丸</button></div></div>
+						<div class="field" data-for="bars"><span>バーの形</span><div class="seg full" id="bshape" style="grid-auto-flow:column;grid-auto-columns:1fr"><button data-v="round">丸</button><button data-v="square">四角</button><button data-v="blocks" data-hide-style="awa">ブロック</button></div></div>
+						<div class="field" data-for="frame"><span>バーの形</span><div class="seg full" id="fshape" style="grid-auto-flow:column;grid-auto-columns:1fr"><button data-v="square" data-label-awa="泡の縁">角バー</button><button data-v="blocks" data-hide-style="awa">ブロック</button><button data-v="line">ライン</button></div></div>
+						<div class="field" data-for="orbit" data-hide-style="awa"><span>周りの形</span><div class="seg full" id="oshape" style="grid-template-columns:repeat(3,1fr)"><button data-v="arcs">ブロック</button><button data-v="bars">バー</button><button data-v="line">ライン</button></div></div>
+						<div class="field" data-for="bars"><span>出し方</span><div class="seg full" id="bdir" style="grid-auto-flow:column;grid-auto-columns:1fr"><button data-v="up">上側</button><button data-v="mirror">上下対称</button><button data-v="down">下側</button></div></div>
+						<div class="toggle" data-for="bars" data-only-style="neon"><span>映り込み<button type="button" class="q" data-tip="バーの根元に、床に映ったような薄い反射を出します。上下対称のときは出ません。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="reflect"><span></span></label></div>
+						<div class="row" data-for="bars orbit dots frame"><label for="count">バーの本数</label><input type="range" id="count" min="0" max="2" step="0.005"><output id="countV"></output></div>
+						<div class="row" id="thickRow" data-for="bars orbit dots frame" data-hide-style="osc"><label for="thick">バーの太さ</label><input type="range" id="thick" min="0" max="2" step="0.05"><output id="thickV"></output></div>
+						<div class="row" id="lwidthRow" data-for="bars orbit dots frame wave" data-hide-style="awa osc"><label for="lwidth"><span id="lwidthName">線の太さ</span><button type="button" class="q" id="lwidthQ" data-tip="輪郭線・ライン・ポップの縁の太さです。" aria-label="説明">?</button></label><input type="range" id="lwidth" min="0" max="2" step="0.05"><output id="lwidthV"></output></div>
+						<div class="row" data-for="wave"><label for="layers">層の数</label><input type="range" id="layers" min="1" max="5" step="1"><output id="layersV"></output></div>
+						<!-- 星の量：スター×ウェーブの背景に流れる星の数（12-08 6:22 OLTO。ほかの形はバーの本数で星の数が変わるので出さない） -->
+						<div class="row" data-for="wave" data-only-style="seiza"><label for="stars">星の量</label><input type="range" id="stars" min="0" max="2" step="0.05"><output id="starsV"></output></div>
+						<div class="row" data-for="orbit"><label for="orad">中央の円の大きさ</label><input type="range" id="orad" min="0" max="2" step="0.05"><output id="oradV"></output></div>
+						<div class="toggle" data-for="orbit" data-hide-style="awa"><span>中央の円に光の縁</span><label class="switch"><input type="checkbox" id="orim"><span></span></label></div>
+						<div class="toggle" data-for="orbit" data-hide-style="awa"><span>中央を透過する<button type="button" class="q" data-tip="中央の円の内側を透明にして、後ろの配信画面（カメラ映像など）を見せます。中央の画像を選んでいるときは画像が優先されます。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="ohole"><span></span></label></div>
+						<div class="row" data-for="orbit" data-only-style="awa"><label for="oclear">透明にする範囲</label><input type="range" id="oclear" min="0" max="0.85" step="0.05"><output id="oclearV"></output></div>
+						<p class="hint" data-for="orbit" data-only-style="awa">泡の真ん中を完全に透明にします。泡の中にカメラ映像などを入れたいときに広げてください。</p>
+						<div class="row" data-for="oscLine oscRing oscXY oscLed oscRidge oscTri"><label for="odetail">波形の細かさ<button type="button" class="q" data-tip="オシロの線をどれだけ細かく描くかを決めます。右にするほど細かい揺れまで描き、左にするほど波を大きく伸ばしてなめらかに描きます。" aria-label="説明">?</button></label><input type="range" id="odetail" min="1" max="5" step="1"><output id="odetailV"></output></div>
+						<p class="hint" data-for="oscLine oscRing oscXY oscLed oscRidge oscTri">弱い揺れへの反応は、右にするほど弱い揺れにも反応し（いちばん右ですべての揺れ）、左にするほど強い揺れだけを描きます。</p>
+						<div class="field" data-for="orbit lvIcon"><span>中央に画像を配置する</span>
+							<div class="upload">
+								<img id="imgPrev" alt="">
+								<button class="btn" id="imgPick">画像を選ぶ</button><input type="file" id="img" accept="image/*" hidden>
+								<button class="btn hidden" id="imgAdjust">位置を調整</button>
+								<button class="btn" id="imgClear">外す</button>
+							</div>
 						</div>
+					</div>
+					<div class="sub-block" id="subMotion"><h3 class="sub">動き</h3>
+						<!-- キックで弾む強さ：効く組み合わせ（schema.js の AV_HIDE で決まる）のときだけ、ここ（デザインタブ・詳細設定の「動き」）に出す。12-08 6:21 OLTO（前は動きタブ） -->
+						<div class="row"><label for="kbounce">キックで弾む強さ<button type="button" class="q" data-tip="ドン（キック）のときに、形がはずむ強さです。0 にするとはずまなくなります。" aria-label="説明">?</button></label><input type="range" id="kbounce" min="0" max="2" step="0.05"><output id="kbounceV"></output></div>
+						<div class="field" data-for="wave"><span>リズムへの反応</span><div class="seg full" id="wreact" style="grid-template-columns:1fr 1fr"><button data-v="pulse">波動</button><button data-v="drops">水滴</button></div></div>
+						<div class="toggle" data-for="bars" data-only-style="awa"><span>弾む動き<button type="button" class="q" data-tip="キックに合わせて泡がはずみます。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="bbounce"><span></span></label></div>
+						<div class="toggle" data-for="orbit"><span>回転する</span><label class="switch"><input type="checkbox" id="spin"><span></span></label></div>
+						<div class="row" data-for="orbit" id="ospeedRow"><label for="ospeed">回転の速さ</label><input type="range" id="ospeed" min="0" max="2" step="0.05"><output id="ospeedV"></output></div>
+						<div class="toggle" data-for="orbit" data-only-style="awa"><span>気泡を出す</span><label class="switch"><input type="checkbox" id="obubble"><span></span></label></div>
+						<div class="row" data-for="oscRidge"><label for="orate">線が増える速さ</label><input type="range" id="orate" min="4" max="60" step="1"><output id="orateV"></output></div>
+						<div class="toggle" data-for="bars orbit dots lvBar"><span>ピークを表示<button type="button" class="q" data-tip="一番高く届いた位置に細い線を少しのあいだ残します。音の山がどこまで届いたか分かりやすくなります。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="peaks"><span></span></label></div>
+						<!-- 「ピークの落ちる速さ」は、触りたい人がほとんどいないので、リクエストが来るまで出さない（2026-12-07 OLTO）。値は標準のまま描画に渡る。戻すときはこの行を元に戻す：
+						<div class="row" data-for="bars orbit dots" id="pfallRow"><label for="pfall">ピークの落ちる速さ</label><input type="range" id="pfall" min="0" max="2" step="0.05"><output id="pfallV"></output></div> -->
+						<p class="hint" data-for="oscRidge">線が増える速さは1秒あたりの本数です。</p>
 					</div>
 				</section>
 
@@ -314,8 +774,18 @@
 						<label class="color"><input type="color" id="color1"><span>メインカラー</span><input class="hex" id="c1v" maxlength="7" spellcheck="false" autocomplete="off" title="色のコード（例：#4AC0FF）を直接入力できます"></label>
 						<label class="color"><input type="color" id="color2"><span>サブカラー</span><input class="hex" id="c2v" maxlength="7" spellcheck="false" autocomplete="off" title="色のコード（例：#FF6EC7）を直接入力できます"></label>
 					</div>
-					<div class="toggle" style="margin-top:12px"><span>サブカラーを使用する</span><label class="switch"><input type="checkbox" id="csplit"><span></span></label></div>
-					<div class="field" id="cfillField"><span>塗り分け方</span><div class="seg full" id="cfill" style="grid-template-columns:1fr 1fr"><button data-v="grad">グラデーション</button><button data-v="alt">交互</button></div></div>
+					<div class="pal-many hidden" id="palMany"></div>
+					<label class="color hidden" id="lcolorField" style="margin-top:10px"><input type="color" id="lcolor"><span>線の色</span><input class="hex" id="lcv" maxlength="7" spellcheck="false" autocomplete="off" title="色のコード（例：#1A1A1A）を直接入力できます"></label>
+					<div class="field hidden" id="cassignField"><span>色の当て方</span><div class="seg full" id="cassign" style="grid-template-columns:1fr 1fr 1fr"><button data-v="order">順番</button><button data-v="shuffle">ばらばら</button><button data-v="level">音量</button></div></div>
+					<div class="toggle" id="csplitRow" style="margin-top:12px"><span>サブカラーを使用する<button type="button" class="q" data-tip="オフにすると、メインカラー1色だけで描きます。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="csplit"><span></span></label></div>
+					<div class="field" id="cfillField"><span>塗り分け方<button type="button" class="q" data-tip="メインとサブの2色の使い方です。グラデーションはなめらかに色が変わり、交互は1本ずつ色を入れかえます。" aria-label="説明">?</button></span><div class="seg full" id="cfill" style="grid-template-columns:1fr 1fr"><button data-v="grad">グラデーション</button><button data-v="alt">交互</button></div></div>
+					<details class="gen1" id="gen1" hidden><!-- 12-08 5:29 OLTO「一旦なくて大丈夫。後で出しましょう」：中身は残して隠すだけ --><summary>1色から作る</summary>
+						<div class="gen-base"><input type="color" id="genBase" value="#3d7bd9"><span>もとの色を選ぶと、色の種類だけをずらして残りの色を作ります</span></div>
+						<div class="field"><span>広げ方</span><div class="seg full" id="genSpread" style="grid-template-columns:1fr 1fr 1fr"><button data-v="near">近い色</button><button data-v="opp">反対色まで</button><button data-v="rainbow">虹</button></div></div>
+						<div class="field"><span>明るさ・鮮やかさ</span><div class="seg full" id="genTone" style="grid-template-columns:1fr 1fr 1fr"><button data-v="soft">おだやか</button><button data-v="normal">ふつう</button><button data-v="vivid">くっきり</button></div></div>
+						<div class="gen-out" id="genOut"></div>
+						<button type="button" class="apply" id="genApply">この色にする</button>
+					</details>
 				</section>
 			</div>
 
@@ -323,33 +793,57 @@
 			<div class="tab" data-tab="motion">
 				<section class="group">
 					<h2>音への反応</h2>
-					<div class="row"><label for="gain">音の感度</label><input type="range" id="gain" min="0.3" max="3" step="0.05"><output id="gainV"></output></div>
-					<div class="row"><label for="intensity">動きの大きさ</label><input type="range" id="intensity" min="0.4" max="2" step="0.05"><output id="intensityV"></output></div>
-					<div class="row"><label for="smooth">なめらかさ</label><input type="range" id="smooth" min="0" max="1" step="0.05"><output id="smoothV"></output></div>
-					<p class="hint">反応が遅く感じるときは「なめらかさ」を下げてください。バーが届かない・振り切れるときは「音の感度」で調整します。</p>
+					<div class="row"><label for="gain">音の感度<button type="button" class="q" data-tip="どれくらいの大きさの音で、目いっぱい動くかを決めます。小さい音でも大きく動かしたいときは上げます。" aria-label="説明">?</button></label><input type="range" id="gain" min="0" max="2" step="0.05"><output id="gainV"></output></div>
+					<div class="row"><label for="intensity">動きの大きさ<button type="button" class="q" data-tip="大きい音と小さい音の差です。上げるとメリハリが強く、下げるとならされます。" aria-label="説明">?</button></label><input type="range" id="intensity" min="0" max="2" step="0.05"><output id="intensityV"></output></div>
+					<div class="row"><label for="smooth">反応の速さ<button type="button" class="q" data-tip="上げるほど音に素早く反応します。ゆったりと動かしたい場合は下げてください。" aria-label="説明">?</button></label><input type="range" id="smooth" min="0" max="2" step="0.05"><output id="smoothV"></output></div>
+					<div class="reset-row"><button type="button" class="reset-std" data-keys="gain intensity smooth">↺ 標準（1.00）に戻す</button></div>
 				</section>
+				<!-- 動きの演出（12-08 6:11 OLTO）：光の点滅 → キックで光らせる → サビで派手にする（ベータ版）の順。前の「動きの味つけ」「見やすさ」「曲の展開」をまとめた -->
 				<section class="group">
-					<h2>見やすさ</h2>
-					<div class="toggle"><span>点滅をおさえる</span><label class="switch"><input type="checkbox" id="calm"><span></span></label></div>
-					<p class="hint">キックやサビの入りで光ったり、弾んだりする動きを止めます。目がちかちかするときにオンにしてください。</p>
-				</section>
-				<section class="group">
-					<h2>曲の展開</h2>
-					<div class="row"><label for="drop">サビの派手さ</label><input type="range" id="drop" min="0" max="1" step="0.05"><output id="dropV"></output></div>
-					<p class="hint">曲のサビ（音が一番盛り上がるところ）で、どれだけ大きく・明るくするか。0にすると曲の展開に関係なく一定です。</p>
+					<h2>動きの演出</h2>
+					<div class="toggle"><span>光の点滅<button type="button" class="q" data-tip="キックやサビで、画面や形がぱっと光る演出を加えます。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="strongFx"><span></span></label></div>
+					<!-- キックで光らせる：オン／オフは画面の上だけの仕組み（オフ＝kflash を 0、オン＝前の値か標準 1.00）。最初はオフ（12-08 OLTO） -->
+					<div class="toggle"><span>キックで光らせる<button type="button" class="q" data-tip="ドン（キック）のときに、ぱっと明るくします。「光る強さ」でその強さを変えられます。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="kflashOn"><span></span></label></div>
+					<p class="hint" id="kflashNote" hidden>「光の点滅」をオンにすると使えます。</p>
+					<div class="row" id="kflashRow"><label for="kflash">光る強さ</label><input type="range" id="kflash" min="0" max="2" step="0.05"><output id="kflashV"></output></div>
+					<!-- サビで派手にする：オン／オフのスイッチは画面の上だけの仕組み（オフ＝drop を 0、オン＝前の値に戻す）。2026-12-07 OLTO -->
+					<div class="toggle"><span>サビで派手にする<span class="beta">ベータ版</span><button type="button" class="q" data-tip="曲のサビ（一番盛り上がるところ）で、大きく・明るくします。「派手さ」でその強さを変えられます。" aria-label="説明">?</button></span><label class="switch"><input type="checkbox" id="dropOn"><span></span></label></div>
+					<div class="row" id="dropRow"><label for="drop">派手さ</label><input type="range" id="drop" min="0" max="2" step="0.05"><output id="dropV"></output></div>
+					<p class="hint">形ごとの動き（回転・弾む動き・ピークなど）は、デザインタブの「詳細設定」にあります。</p>
 				</section>
 			</div>
 
 			<!-- その他 -->
+			<!-- サイズ：ソースの大きさ・比率（2026/12/05 デザインタブから移動。形のすぐ下に形ごとの設定が来るように） -->
+			<div class="tab" data-tab="size">
+				<section class="group">
+					<h2>縦横比と大きさ</h2>
+					<p class="hint size-lead">横長・縦長・正方形など、置く場所に合わせて形を選べます。</p>
+					<div class="sizes" id="sizes"></div>
+					<div class="size-dims">
+						<label for="swR">幅</label><input type="range" id="swR" min="16" max="7680" step="2"><span class="num"><span class="odo-wrap"><input type="number" id="sw" min="16" max="7680" step="2"><span class="odo" id="swOdo" aria-hidden="true"></span></span>px</span>
+						<label for="shR">高さ</label><input type="range" id="shR" min="16" max="7680" step="2"><span class="num"><span class="odo-wrap"><input type="number" id="sh" min="16" max="7680" step="2"><span class="odo" id="shOdo" aria-hidden="true"></span></span>px</span>
+						<div class="lockcol"><i></i><button type="button" class="size-lock on" id="sizeLock" aria-pressed="true" title="縦横比を固定する"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7.5" width="9" height="6.5" rx="1"/><path class="shut" d="M5.5 7.5V5.2a2.5 2.5 0 0 1 5 0v2.3"/><path class="open" d="M5.5 7.5V4.2a2.5 2.5 0 0 1 5 0v0.6"/><path d="M8 10v1.5"/></svg></button><i></i></div>
+					</div>
+					<div class="size-lockline"><span id="sizeLockText">縦横比を固定中</span><span class="ratio" id="sizeRatio"></span></div>
+					<p class="hint" id="sizeHint">OBSの画面上で伸び縮みさせるより、ここで大きさを合わせたほうが線がくっきり描けます。</p>
+				</section>
+			</div>
+
 			<div class="tab" data-tab="other">
 				<section class="group">
-					<h2>描画品質</h2>
+					<h2>お気に入りの設定</h2>
+					<div class="presets" id="presets"></div>
+					<div class="preset-new"><input id="presetName" maxlength="20" placeholder="名前（例：雑談用）" spellcheck="false" autocomplete="off"><button class="btn" id="presetSave">今の設定を保存</button></div>
+					<div class="preset-io"><button class="btn small" id="presetExport">設定を書き出す</button><button class="btn small" id="presetImport">ファイルから読み込む</button><input type="file" id="presetFile" accept=".json,application/json" hidden></div>
+					<p class="hint">スタイル・形・色・動きなどをまとめて保存し、名前を押すと呼び出せます。中央の画像・大きさ・音声ソースは含みません。書き出したファイル（JSON）は、ほかのPCや配信仲間と共有できます。</p>
+				</section>
+				<section class="group">
+					<h2>描画品質<button type="button" class="q" data-tip="「軽量」にすると、光や粒の量が減って配信が軽くなります。" aria-label="説明">?</button></h2>
 					<div class="seg" id="quality">
 						<button data-q="low">軽量</button>
 						<button data-q="mid">標準</button>
-						<button data-q="high">高品質</button>
 					</div>
-					<p class="hint">配信が重いときは「軽量」に。光や粒の量が減ります。</p>
 				</section>
 				<section class="group">
 					<h2>リセット</h2>
@@ -361,7 +855,7 @@
 					<p class="about-ver" id="aboutVer"></p>
 					<p class="about-copy">© 2026 OLTO KAMOGAWA</p>
 					<p class="hint">OBS Studio 用の非公式プラグインです。</p>
-					<div class="hint credits"><span>license</span><span>：GNU General Public License v2 以降</span><span>font</span><span>：Zen Kaku Gothic New（SIL Open Font License 1.1）</span><span></span><span>：Normaline by Kei Kawakami</span></div>
+					<div class="hint credits"><span>license</span><span>：GNU General Public License v2 以降</span><span>font</span><span>：Zen Kaku Gothic New・IBM Plex Mono（SIL Open Font License 1.1）</span><span></span><span>：Normaline by Kei Kawakami</span></div>
 				</section>
 			</div>
 		</div>
@@ -380,10 +874,30 @@
 	</div>
 </div>
 
+<!-- 確認の窓（ブラウザの confirm() は OBS の中で止まるので、画面の中に出す。2026/12/07） -->
+<div class="crop-back hidden" id="confirm">
+	<div class="crop-box confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMsg">
+		<h3 id="confirmTitle"></h3>
+		<p id="confirmMsg"></p>
+		<div class="crop-actions"><button class="btn" id="confirmNo">やめる</button><button class="btn danger" id="confirmYes"></button></div>
+	</div>
+</div>
+
+<!-- 画面の下に出る短いお知らせ（alert() の代わり。2026/12/07） -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="tip" id="tip" role="tooltip"></div>
+
 
 <script src="schema.js"></script>
 <script src="engine.js"></script>
+<script src="gl.js"></script>
+<script src="glitch_seiza.js"></script>
+<script src="ippitsu.js"></script>
+<!-- 泡（awa.js）と和風・花火（hanabi.js）は 2.0 には入れない（2026-12-07 OLTO）。試作（prototype）にだけファイルが残っている -->
 <script src="realaudio.js"></script>
+<script src="osc.js"></script>
+<script src="level.js"></script>
+<script src="palette.js"></script>
 <script>
 	'use strict';
 	/*
@@ -402,7 +916,7 @@
 	const MODE = document.documentElement.dataset.mode || 'obs';
 	const DEMO = MODE !== 'obs';
 	if (DEMO) {
-		$('targetField').classList.add('hidden');
+		if (MODE === 'obs') $('targetField').classList.add('hidden'); // デモ・開発用はビジュアライザー A・B を切り替えて試せる（試作モードのところ）
 		$('demoTag').textContent = MODE === 'dev' ? '開発用' : 'ブラウザ版デモ';
 		$('demoTag').classList.remove('hidden');
 		$('dlLink').classList.toggle('hidden', MODE !== 'demo');
@@ -489,10 +1003,16 @@
 					$('live').classList.remove('mock');
 					$('liveText').textContent = '変更はすぐOBSに反映';
 				}
-				const list = Array.isArray(m.sources) ? m.sources : [];
+				const list = vlSortByOrder(Array.isArray(m.sources) ? m.sources : []); // 一覧の並びは、パネルで覚えた順（並べ替えの保存）
 				if (m.current !== undefined) current = m.current;
 				if (!list.some((s) => s.id === current)) current = list.length ? list[0].id : null;
 				fillSelect($('target'), list.map((s) => ({ value: s.id, label: s.name })), current);
+				// 使用中のシーン（本番：C++側で OBS の機能から調べて、名前の一覧だけ送る。届かないときは「分からない」扱いで印を出さない）
+				vlScenes = {};
+				for (const s of list) if (Array.isArray(s.scenes)) vlScenes[s.id] = s.scenes.filter((x) => typeof x === 'string').slice(0, 50);
+				// ほかのビジュアライザーの設定（一覧の小さな絵・音声ソースの印に使う。プラグインが schema の項目だけを送る）
+				vlHost = {};
+				for (const s of list) if (s.settings && typeof s.settings === 'object') vlHost[s.id] = s.settings;
 				const names = Array.isArray(m.audioSources) ? m.audioSources : [];
 				audioNames = names;
 				fillAudio();
@@ -526,6 +1046,7 @@
 		fillSelect($('audioSrc'), items, opts.audio_source || '');
 	}
 	$('target').onchange = (e) => {
+		if (!hosted && MODE !== 'obs') return switchDemoTarget(e.target.value);
 		current = e.target.value;
 		send({ t: 'select', id: current });
 	};
@@ -533,6 +1054,43 @@
 
 	/* ---------- 試作モード（Chromeなどで直接開いたとき） ---------- */
 	const STORE = 'av-panel';
+	// ブラウザ版デモ：OBSでソースを2つ使い分けるのと同じように、ビジュアライザー A・B を切り替えられる（設定はそれぞれ別に覚える）
+	// 最初の名前は、配信での使い方の見本（2026-12-08 OLTO）。名前を変えると localStorage（av-panel:names）に残る
+	const DEMO_LABELS = { A: '雑談用BGM', B: '雑談マイク', C: 'エンディング', D: '歌枠マイク' };
+	const DEMO_TARGETS = ['A', 'B', 'C', 'D'].map((t) => ({ value: t, label: DEMO_LABELS[t] }));
+	// 最初の見た目（見本として違いが分かるように）：A＝スペクトラム・ネオン・バー（初期設定のまま）／B＝ポップ・オービット／C＝レベル／D＝オシロ
+	const DEMO_START = { B: { style: 'pop', theme: 'orbit' }, C: { style: 'lv' }, D: { style: 'osc' } };
+	const demoStart = (t) => {
+		const d = DEMO_START[t], st = d && AV.STYLES[d.style];
+		return st ? Object.assign(AV.pal.toOpts(AV.pal.colorsOf(st.palettes[0], AV.pal.count(d.style))), d) : null;
+	};
+	// デモ用の音声ソースと使用中のシーン（一覧の見本。C は「どのシーンにも入っていない」、D は「音声ソース未設定」）
+	const DEMO_AUDIO = { A: 'BGM', B: 'マイク', C: 'BGM' }; // 一覧の印の見本だけに使う（デモの音そのものは全部共通）
+	const DEMO_SCENES = { A: ['配信用', '雑談', 'ゲーム実況', '作業配信', '待機画面', 'オープニング', 'BRB（離席中）'], B: ['雑談', 'ゲーム実況'], C: [], D: ['歌枠'] };
+	const demoId = (t) => (DEMO_TARGETS.some((x) => x.value === t) ? t : 'A');
+	let demoTarget = 'A';
+	const storeKey = () => (MODE !== 'obs' ? STORE + ':' + demoTarget : STORE);
+	// 保存しておいた設定を読む（無ければ最初の状態。B は切り替えたのが分かるよう、最初からポップのオービット）
+	function loadMock() {
+		let saved = null;
+		try {
+			saved = JSON.parse(localStorage.getItem(storeKey()) || 'null');
+			if (!saved && MODE !== 'obs' && demoTarget === 'A') saved = JSON.parse(localStorage.getItem(STORE) || 'null'); // 前の版のデモで保存した設定
+		} catch (e) {}
+		if (!saved && MODE !== 'obs') saved = demoStart(demoTarget);
+		for (const k of Object.keys(opts)) delete opts[k];
+		Object.assign(opts, AV.ALL_DEFAULTS, saved || {}, { image: '' });
+		AV.normalize(opts);
+	}
+	function switchDemoTarget(t) {
+		demoTarget = demoId(t);
+		try { localStorage.setItem(STORE + ':target', demoTarget); } catch (e) {}
+		imagePath = '';
+		loadMock();
+		lastSent = snapshot();
+		updateMinis();
+		sync();
+	}
 	function startMock() {
 		if (hosted) return;
 		$('live').classList.add('mock');
@@ -540,11 +1098,14 @@
 			MODE === 'demo' ? 'ブラウザ版デモ：OBSでは、選んだ音声ソースの音で同じように動きます'
 			: MODE === 'dev' ? '開発用プロトタイプ（新しいスタイルの試作用）'
 			: '試作モード（OBSにはつながっていません）';
-		let saved = {};
-		try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) {}
-		Object.assign(opts, saved, { image: '' });
-		AV.normalize(opts);
-		fillSelect($('target'), [{ value: 'mock', label: 'Sound Visualizer（試作）' }], 'mock');
+		if (MODE !== 'obs') {
+			try { demoTarget = demoId(localStorage.getItem(STORE + ':target')); } catch (e) {}
+			loadMock();
+			fillSelect($('target'), DEMO_TARGETS.map((x) => ({ value: x.value, label: demoNames()[x.value] || x.label })), demoTarget);
+		} else {
+			loadMock();
+			fillSelect($('target'), [{ value: 'mock', label: 'Sound Visualizer（試作）' }], 'mock');
+		}
 		audioNames = ['デスクトップ音声', 'BGM'];
 		fillAudio();
 		updateMinis();
@@ -559,13 +1120,421 @@
 		setTimeout(startMock, 1200); // プラグインから返事がなければ試作モード
 	}
 
+	/* ---------- 左のビジュアライザー一覧（2026/12/05） ----------
+	 * ビジュアライザー（OBSのソース）ごとに1行。行の元は「編集中」の選択肢（#target）なので、切り替えの仕組みはそのまま使う。
+	 * 選んでいる行には、本物の音声の欄（#audioSrc）とメーターを移して、その場で変えられるようにする。
+	 * ほかの行の種類・スタイル・音声：試作・デモはブラウザに保存した設定から。OBSでは、今はプラグインから届かないので名前だけ */
+	// 細い画面（820px以下）になったら・戻ったら、音声の欄の置き場所を入れ替える（2026/12/07）
+	const VL_NARROW = matchMedia('(max-width: 820px)');
+	VL_NARROW.addEventListener('change', () => renderVList(true));
+	const VL_SPK = '<svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10l-4-3H2z"/><path d="M11.5 5.5a3.5 3.5 0 0 1 0 5"/></svg>';
+	const VL_BARS = { spectrum: [90, 70, 80, 55, 60, 40, 45, 30, 35, 25], level: [0, 0, 0, 85, 85, 85, 0, 0, 0, 0], osc: [50, 62, 38, 70, 30, 60, 42, 55, 50, 40] };
+	const vlEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+	let vlSig = '';
+	function vlCurrentId() { return hosted ? current : $('target').value; }
+	// 一覧の小さな絵：その設定で実際に数十コマ描いた静止画（種類・スタイル・色・本数など、設定がすべて反映される）。
+	// 設定が変わったときだけ描き直す（動かしている間は0.25秒待ってから）。12-08 5:18 OLTO「変えたら反映されなかった」
+	const vlSnap = { cv: null, cache: new Map(), timers: new Map() };
+	function vlDrawThumb(o) {
+		if (!vlSnap.cv) {
+			vlSnap.cv = document.createElement('canvas');
+			vlSnap.cv.style.cssText = 'position:fixed;left:-300px;top:0;width:34px;height:34px;pointer-events:none;visibility:hidden';
+			document.body.appendChild(vlSnap.cv);
+		}
+		const au = new AV.SimAudio();
+		au.t = 10; // 少し進んだところ（音が鳴っている場面）から描く
+		const r = new AV.Renderer(vlSnap.cv, au, Object.assign({}, o, { quality: 'low', image: '' }));
+		for (let i = 0; i < 90; i++) { au.update(1 / 30, o.smooth); r.frame(1 / 30); }
+		return vlSnap.cv.toDataURL();
+	}
+	function vlThumb(id, o) {
+		if (!o) return null;
+		const sig = JSON.stringify(o), c = vlSnap.cache.get(id);
+		if (c && c.sig === sig) return c.url;
+		const make = () => { try { vlSnap.cache.set(id, { sig, url: vlDrawThumb(o) }); } catch (e) { vlSnap.cache.set(id, { sig, url: null }); } };
+		if (!c) { make(); return vlSnap.cache.get(id).url; }
+		clearTimeout(vlSnap.timers.get(id));
+		vlSnap.timers.set(id, setTimeout(() => { make(); renderVList(true); }, 250));
+		return c.url;
+	}
+	function vlSettingsOf(id) {
+		if (id === vlCurrentId()) return opts;
+		if (hosted) {
+			const h = vlHost[id];
+			if (!h) return null;
+			const o = Object.assign({}, AV.ALL_DEFAULTS);
+			for (const k of HOST_KEYS) if (k in h) o[k] = h[k];
+			o.image = fileUrl(String(h.image || ''));
+			return AV.normalize(o);
+		}
+		let o = null;
+		try { o = JSON.parse(localStorage.getItem(MODE !== 'obs' ? STORE + ':' + id : STORE) || 'null'); } catch (e) {}
+		if (!o) o = demoStart(id);
+		return AV.normalize(Object.assign({}, AV.ALL_DEFAULTS, o || {}));
+	}
+	const VL_SCENE = '<svg viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1"/><path d="M2 6.5h12"/></svg>';
+	const VL_SPK_OFF = '<svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10l-4-3H2z"/><path d="M11 6l4 4M15 6l-4 4"/></svg>';
+	const VL_SCENE_OFF = '<svg viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1"/><path d="M3 14L13 2"/></svg>';
+	let vlScenes = {}; // id → 使用中のシーン名の一覧（届いていない id は「分からない」）
+	let vlHost = {}; // id → プラグインから届いた、そのビジュアライザーの設定（OBSの中だけ）
+	// 一覧の並び順（OBSの中）：ソースの id の並びをパネル側（localStorage）に覚えておく。プラグインの動作には関係しない、表示の順番だけ
+	const VL_ORDER_KEY = 'av-panel:order';
+	function vlSortByOrder(list) {
+		let order = [];
+		try { order = JSON.parse(localStorage.getItem(VL_ORDER_KEY) || '[]'); } catch (e) {}
+		if (!Array.isArray(order) || !order.length) return list;
+		const pos = new Map(order.map((id, i) => [id, i]));
+		// 覚えていない（新しく足した）ものは、元の順のまま後ろへ
+		return list.map((s, i) => [s, pos.has(s.id) ? pos.get(s.id) : order.length + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+	}
+	function vlSaveOrder() {
+		if (!hosted) return;
+		try { localStorage.setItem(VL_ORDER_KEY, JSON.stringify([...$('target').options].map((op) => op.value).slice(0, 500))); } catch (e) {}
+	}
+	let vlLastCur = null;
+	let vlClosed = false; // 選んでいる行は開いておく。その行をもう一度押すと閉じる（ほかの行に切り替えたら、また開く）
+	function vlScenesOf(id) {
+		if (hosted) return Object.prototype.hasOwnProperty.call(vlScenes, id) ? vlScenes[id] : null;
+		return MODE !== 'obs' ? (DEMO_SCENES[id] || []) : null;
+	}
+	function renderVList(force) {
+		const box = $('vlItems');
+		if (!box || vlEditing || vlDrag) return; // 名前を書き換えている間・並べ替えの間は作り直さない
+		const ids = [...$('target').options].map((op) => [op.value, op.textContent]);
+		const cur = vlCurrentId();
+		if (cur !== vlLastCur) { vlClosed = false; vlLastCur = cur; }
+		const rows = ids.map(([id, name]) => {
+			const o = vlSettingsOf(id);
+			const sc = vlScenesOf(id);
+			return { id, name, on: id === cur, open: id === cur && !vlClosed, c1: o ? o.color1 : '#555', c2: o ? (o.color2 || o.color1) : '#555', kind: o ? kindOf(o.style) : 'spectrum', img: vlThumb(id, o),
+				au: hosted ? (o ? (o.audio_source || '') : null) : MODE !== 'obs' ? (DEMO_AUDIO[id] || '') : null, sc }; // 試作・デモの音は全部共通なので、印の見本は DEMO_AUDIO で出す
+		});
+		const sig = JSON.stringify(rows);
+		if (!force && sig === vlSig) return;
+		vlSig = sig;
+		// 本物の音声の欄とメーターを、作り直す前にいったん元の場所へ戻す
+		const sel = $('audioSrc'), meter = $('meter').parentElement, home = sel.closest('.src-box') ? null : document.querySelector('.src-box .hfield:last-child');
+		if (home) { home.appendChild(sel); home.appendChild(meter); }
+		const narrow = VL_NARROW.matches; // 細い画面では一覧が隠れるので、音声の欄は右の列の上（.src-box）に置いたままにする（2026/12/07）
+		box.innerHTML = rows.map((r) => {
+			const noAu = r.au === '', noSc = Array.isArray(r.sc) && r.sc.length === 0; // 分からないとき（null）は印を出さない
+			const mk = ''; // 注意の印は一覧では出さない。開いたときの「音声ソースが未設定です」などの行だけで知らせる（12-08 5:21 OLTO）
+			const scLine = r.sc === null ? '' : noSc
+				? `<div class="sc warn">${VL_SCENE_OFF}<span>どのシーンにも入っていません</span></div>`
+				: `<div class="sc">${VL_SCENE}<span>使用中のシーン：${r.sc.length}</span><button type="button" class="scbtn" aria-label="使用中のシーンを見る" aria-expanded="false">${VL_LIST}</button></div>`;
+			return `<div class="vi${r.on ? ' on' : ''}${r.open ? ' open' : ''}" data-id="${vlEsc(r.id)}" title="${vlEsc(r.name)}">` +
+				(r.img ? `<div class="th snap"><img src="${r.img}" alt=""></div>` : `<div class="th">${(VL_BARS[r.kind] || VL_BARS.spectrum).map((h) => `<u style="height:${h}%;background:linear-gradient(${vlEsc(r.c1)},${vlEsc(r.c2)})"></u>`).join('')}</div>`) +
+				`<div class="nm"><span>${vlEsc(r.name)}</span><button class="ren" title="名前を変える">${VL_PEN}</button></div>` +
+				`<div class="mk">${mk}</div>` +
+				(r.open ? `<div class="dt"><div class="au">${VL_SPK}${narrow ? `<span class="an${noAu ? ' none' : ''}">${vlEsc(r.au || '未設定')}</span>` : '<span class="slot"></span>'}</div>` +
+					(noAu ? `<div class="sc warn">${VL_SPK_OFF}<span>音声ソースが未設定です</span></div>` : '') + `${scLine}</div>` : '') +
+				'</div>';
+		}).join('');
+		const slot = box.querySelector('.vi.open .slot');
+		if (slot) { slot.replaceWith(sel); sel.after(meter); }
+		vlSortable(box);
+		box.querySelectorAll('.vi').forEach((el) => {
+			el.onclick = (e) => {
+				if (box._dragged) { box._dragged = false; return; } // 並べ替えのあとのクリックは選択にしない
+				if (e.target.closest('.dt')) return; // 開いた中（音声の選択など）を押したときは閉じない
+				if (el.classList.contains('on')) { vlClosed = !vlClosed; return renderVList(true); }
+				vlClosed = false;
+				$('target').value = el.dataset.id;
+				$('target').dispatchEvent(new Event('change'));
+				renderVList(true);
+			};
+			el.querySelector('.ren').onclick = (e) => { e.stopPropagation(); vlStartRename(el); };
+			const sb = el.querySelector('.scbtn');
+			if (sb) {
+				const list = rows.find((r) => r.id === el.dataset.id).sc;
+				sb.onpointerenter = () => vlScShow(sb, list, false);
+				sb.onpointerleave = () => vlScHide(false);
+				sb.onfocus = () => vlScShow(sb, list, false);
+				sb.onblur = () => vlScHide(true);
+				sb.onclick = (e) => { e.stopPropagation(); vlScPinned ? vlScHide(true) : vlScShow(sb, list, true); };
+			}
+		});
+	}
+	// I-7 並べ替えで他がよける（FLIP）。5px 以上動かしたら並べ替えに入る（それまでは普通のクリック）。
+	// 並びは試作では target の選択肢の順に反映。本番では一覧の並び順をパネル側で保存する（保留メモ）
+	function vlSortable(box) {
+		if (box._sortable) return;
+		box._sortable = true;
+		let cand = null, y0 = 0, startY = 0, pid = 0;
+		const items = () => [...box.querySelectorAll('.vi')];
+		const flip = (fn) => {
+			const list = items(), before = new Map(list.map((el) => [el, el.getBoundingClientRect().top]));
+			fn();
+			const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+			for (const el of list) {
+				if (el === vlDrag || rm) continue;
+				const dy = before.get(el) - el.getBoundingClientRect().top;
+				if (!dy) continue;
+				el.style.transition = 'none';
+				el.style.transform = `translateY(${dy}px)`;
+				requestAnimationFrame(() => { el.style.transition = 'transform .2s cubic-bezier(.2,.7,.2,1)'; el.style.transform = ''; });
+			}
+		};
+		box.addEventListener('pointerdown', (e) => {
+			const it = e.target.closest('.vi');
+			if (!it || e.button !== 0 || vlEditing || e.target.closest('button, select, input, .dt')) return;
+			cand = it; y0 = startY = e.clientY; pid = e.pointerId;
+			e.preventDefault(); // 文字の選択が始まらないように（クリックはそのまま届く）
+		});
+		box.addEventListener('pointermove', (e) => {
+			if (!cand) return;
+			if (!vlDrag) {
+				if (Math.abs(e.clientY - y0) < 5) return;
+				vlDrag = cand;
+				vlDrag.classList.add('drag');
+				box.classList.add('sorting');
+				vlDrag.setPointerCapture(pid);
+			}
+			e.preventDefault();
+			vlDrag.style.transform = `translateY(${e.clientY - startY}px) scale(1.02)`;
+			const list = items(), d = list.indexOf(vlDrag), dr = vlDrag.getBoundingClientRect(), dmid = dr.top + dr.height / 2;
+			for (const s of list) {
+				if (s === vlDrag) continue;
+				const r = s.getBoundingClientRect(), mid = r.top + r.height / 2, i = list.indexOf(s);
+				const move = i < d && dmid < mid ? () => box.insertBefore(vlDrag, s) : i > d && dmid > mid ? () => box.insertBefore(vlDrag, s.nextSibling) : null;
+				if (!move) continue;
+				vlDrag.style.transform = '';
+				const old = vlDrag.getBoundingClientRect().top;
+				flip(move);
+				startY += vlDrag.getBoundingClientRect().top - old; // 入れ替わった分だけ基準をずらし、指の下に留める
+				vlDrag.style.transform = `translateY(${e.clientY - startY}px) scale(1.02)`;
+				break;
+			}
+		});
+		const drop = () => {
+			cand = null;
+			if (!vlDrag) return;
+			const d = vlDrag;
+			d.style.transition = 'transform .2s cubic-bezier(.3,1.6,.5,1)';
+			d.style.transform = '';
+			d.classList.remove('drag');
+			box.classList.remove('sorting');
+			box._dragged = true;
+			setTimeout(() => (box._dragged = false), 0);
+			vlDrag = null;
+			// 並びを target の選択肢に写す（選ばれているものは変えない）
+			const tg = $('target'), cur = tg.value, byId = new Map([...tg.options].map((op) => [op.value, op]));
+			for (const el of items()) { const op = byId.get(el.dataset.id); if (op) tg.appendChild(op); }
+			tg.value = cur;
+			vlSaveOrder(); // OBSの中では並び順を覚えておく（次に開いたときも同じ並び）
+			setTimeout(() => { d.style.transition = ''; renderVList(true); }, 220);
+		};
+		box.addEventListener('pointerup', drop);
+		box.addEventListener('pointercancel', drop);
+	}
+	// 使用中のシーンの一覧（吹き出し）。「?」の説明と同じ見た目。押すと出したままにする（もう一度押す・外を押す・Esc で消える）
+	const VL_LIST = '<svg viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.01M2.5 8h.01M2.5 12h.01" stroke-width="2.2" stroke-linecap="round"/></svg>';
+	let vlScPinned = false, vlScBtn = null;
+	const vlScPop = document.createElement('div');
+	vlScPop.className = 'tip scpop';
+	vlScPop.setAttribute('role', 'tooltip');
+	document.body.appendChild(vlScPop);
+	function vlScShow(btn, list, pin) {
+		if (vlScBtn && vlScBtn !== btn) vlScBtn.setAttribute('aria-expanded', 'false');
+		vlScBtn = btn;
+		if (pin) vlScPinned = true;
+		btn.setAttribute('aria-expanded', String(vlScPinned));
+		vlScPop.innerHTML = `<b>使用中のシーン（${list.length}）</b><ul>${list.map((n) => `<li title="${vlEsc(n)}">${vlEsc(n)}</li>`).join('')}</ul>`;
+		vlScPop.style.pointerEvents = vlScPinned ? 'auto' : 'none'; // 出したままのときは、長い一覧をスクロールできるように
+		const r = btn.getBoundingClientRect(), w = vlScPop.offsetWidth;
+		const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - 16));
+		vlScPop.style.left = x + 'px';
+		vlScPop.style.top = r.bottom + 8 + 'px';
+		vlScPop.style.setProperty('--ax', r.left + r.width / 2 - x + 'px');
+		vlScPop.classList.add('show');
+	}
+	function vlScHide(force) {
+		if (vlScPinned && !force) return;
+		vlScPinned = false;
+		if (vlScBtn) vlScBtn.setAttribute('aria-expanded', 'false');
+		vlScPop.classList.remove('show');
+		vlScPop.style.pointerEvents = 'none';
+	}
+	document.addEventListener('pointerdown', (e) => { if (vlScPinned && !e.target.closest('.scbtn, .scpop')) vlScHide(true); });
+	document.addEventListener('keydown', (e) => { if (e.key === 'Escape') vlScHide(true); });
+	$('vlItems').addEventListener('scroll', () => vlScHide(true));
+
+	/* 名前の書き換え。OBSでは名前＝ソースの名前なので、プラグインに「rename」を頼む（プラグイン側は未対応：本番に入れるときに C++ で足す。
+	 * C++側でも、空でない・長すぎない・制御文字なし・ほかのソースと同じ名前でないことを確かめてから obs_source_set_name で変える）。
+	 * 試作・デモでは、ブラウザに名前を保存する */
+	const VL_PEN = '<svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L5.5 13.5 2 14l.5-3.5z"/></svg>';
+	const VL_NAME_MAX = 40;
+	let vlEditing = false;
+	let vlDrag = null; // I-7 並べ替え中の行（このあいだは一覧を作り直さない）
+	// I-6 ゼリーのスイッチ：オンオフが変わった瞬間だけ go を付け、少しあとで外す
+	document.addEventListener('change', (e) => {
+		const sw = e.target.closest && e.target.closest('.switch');
+		if (!sw || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		sw.classList.add('go');
+		clearTimeout(sw._go);
+		sw._go = setTimeout(() => sw.classList.remove('go'), 140);
+	});
+	function demoNames() {
+		try { return JSON.parse(localStorage.getItem(STORE + ':names') || '{}') || {}; } catch (e) { return {}; }
+	}
+	function vlCheckName(id, name) {
+		if (!name) return '名前を入れてください';
+		if (name.length > VL_NAME_MAX) return VL_NAME_MAX + '文字までにしてください';
+		if (/[\u0000-\u001f\u007f]/.test(name)) return '使えない文字が入っています';
+		if ([...$('target').options].some((op) => op.value !== id && op.textContent === name)) return 'ほかのビジュアライザーと同じ名前です';
+		return '';
+	}
+	function vlStartRename(el) {
+		if (vlEditing) return;
+		vlEditing = true;
+		const id = el.dataset.id, nm = el.querySelector('.nm'), old = [...$('target').options].find((op) => op.value === id).textContent;
+		nm.innerHTML = '';
+		const inp = document.createElement('input');
+		inp.value = old;
+		inp.maxLength = VL_NAME_MAX + 10;
+		nm.appendChild(inp);
+		let err = null;
+		const showErr = (msg) => {
+			inp.classList.toggle('bad', !!msg);
+			if (!msg) { if (err) err.remove(); err = null; return; }
+			if (!err) { err = document.createElement('div'); err.className = 'err'; el.appendChild(err); }
+			err.textContent = msg;
+		};
+		const finish = (save) => {
+			if (!vlEditing) return;
+			const name = inp.value.trim();
+			if (save && name !== old) {
+				const msg = vlCheckName(id, name);
+				if (msg) { showErr(msg); inp.focus(); return; }
+				if (hosted) send({ t: 'rename', id, name }); // OBSの名前が変わると、プラグインから一覧が送り直される
+				else {
+					const names = demoNames();
+					names[id] = name;
+					try { localStorage.setItem(STORE + ':names', JSON.stringify(names)); } catch (e) {}
+					[...$('target').options].find((op) => op.value === id).textContent = name;
+				}
+			}
+			vlEditing = false;
+			renderVList(true);
+		};
+		inp.onclick = (e) => e.stopPropagation();
+		inp.oninput = () => showErr('');
+		inp.onkeydown = (e) => {
+			if (e.key === 'Enter' && !e.isComposing) finish(true); // 日本語の変換中の Enter では確定しない
+			else if (e.key === 'Escape') finish(false);
+		};
+		inp.onblur = () => { // ほかの所を押したとき：正しい名前なら確定、だめなら元に戻す
+			const name = inp.value.trim();
+			finish(name === old || !vlCheckName(id, name));
+		};
+		inp.focus();
+		inp.select();
+	}
+	// ダブルクリック：一覧の箱で「2回目の押し下げ」を受ける（1回目のクリックで行が作り直されても確実に届くように）
+	$('vlItems').addEventListener('mousedown', (e) => {
+		if (e.detail < 2) return; // 2回目に押したとき
+		// 名前のあたり（名前・種類の行）。1回目で行が選ばれて高さが変わり、2回目が種類の行に当たることもあるので両方を受ける
+		const el = (e.target.closest('.nm') || e.target.closest('.tg') || e.target.closest('.th')) && e.target.closest('.vi');
+		if (el) { e.preventDefault(); vlStartRename(el); }
+	});
+	/* 一覧の幅：右の境目をドラッグで変える（160〜400px）。ダブルクリックで元の幅（232px）。幅はブラウザに覚えておく */
+	const VL_W = { def: 232, min: 160, max: 400, key: 'av-panel:vlw' };
+	function vlSetWidth(w, save) {
+		w = Math.round(Math.max(VL_W.min, Math.min(VL_W.max, w)));
+		document.querySelector('.app').style.setProperty('--vl-w', w + 'px');
+		if (save) try { localStorage.setItem(VL_W.key, String(w)); } catch (e) {}
+	}
+	try { const w = parseInt(localStorage.getItem(VL_W.key), 10); if (w) vlSetWidth(w, false); } catch (e) {}
+	let vlLastDown = 0;
+	$('vlResize').addEventListener('pointerdown', (e) => {
+		if (e.button !== 0) return;
+		e.preventDefault();
+		const now = performance.now();
+		if (now - vlLastDown < 400) { vlLastDown = 0; return vlSetWidth(VL_W.def, true); } // ダブルクリック：元の幅
+		vlLastDown = now;
+		const left = $('vlist').getBoundingClientRect().left, app = document.querySelector('.app');
+		app.classList.add('vl-resizing');
+		$('vlResize').setPointerCapture(e.pointerId);
+		const move = (ev) => vlSetWidth(ev.clientX - left, false);
+		const up = (ev) => {
+			$('vlResize').releasePointerCapture(e.pointerId);
+			$('vlResize').removeEventListener('pointermove', move);
+			$('vlResize').removeEventListener('pointerup', up);
+			app.classList.remove('vl-resizing');
+			if (Math.abs(ev.clientX - e.clientX) > 2) vlSetWidth(ev.clientX - left, true); // 動かさずに離したときは変えない
+		};
+		$('vlResize').addEventListener('pointermove', move);
+		$('vlResize').addEventListener('pointerup', up);
+	});
+	$('vlFold').onclick = () => {
+		const f = document.querySelector('.app').classList.toggle('vl-folded');
+		$('vlFold').textContent = f ? '›' : '‹';
+		$('vlFold').title = f ? '一覧を広げる' : '一覧をたたむ';
+	};
+	$('audioSrc').addEventListener('change', () => setTimeout(() => renderVList(), 0));
+	setInterval(() => renderVList(), 1000); // OBSから一覧や設定が届いたときの取りこぼし防止（変わっていなければ何もしない）
+
 	/* ---------- 画面の組み立て ---------- */
 
-	/* タブ */
-	document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => {
-		document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
-		document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === b.dataset.tab));
-	}));
+	/* タブ（ボタンはアイコン付き） */
+	{
+		const PART_ICON = {
+			design: '<svg viewBox="0 0 20 20"><path d="M3 17V9"/><path d="M7 17V4"/><path d="M11 17V7"/><path d="M15 17V11"/></svg>',
+			color: '<svg viewBox="0 0 20 20"><path d="M10 2.5c-4.4 0-7.5 3.2-7.5 7.2 0 4.1 3.3 7.8 7.4 7.8 1.3 0 2-.7 2-1.6 0-.5-.2-.8-.4-1.2-.3-.4-.4-.8-.4-1.2 0-.9.7-1.5 1.6-1.5h1.6c2 0 3.2-1.2 3.2-3.2 0-3.5-3.4-6.3-7.5-6.3z"/><g fill="currentColor" stroke="none"><circle cx="6.3" cy="9.2" r="1.2"/><circle cx="8.6" cy="5.9" r="1.2"/><circle cx="12.4" cy="6.1" r="1.2"/><circle cx="6.9" cy="13" r="1.2"/></g></svg>',
+			motion: '<svg viewBox="0 0 20 20"><path d="M2 10c2.5 0 2.5-6 5-6s2.5 12 5 12 2.5-6 6-6"/></svg>',
+			size: '<svg viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10"/><path d="M6 8v4M14 8v4"/></svg>',
+			other: '<svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.2"/><circle cx="10" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/></svg>',
+		};
+		const btns = [...document.querySelectorAll('#tabs button')];
+		for (const b of btns) {
+			b.innerHTML = (PART_ICON[b.dataset.tab] || '') + '<span>' + b.textContent + '</span>';
+			b.onclick = () => {
+				btns.forEach((x) => x.classList.toggle('on', x === b));
+				document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === b.dataset.tab));
+				document.querySelector('.tab-body').scrollTop = 0;
+			};
+		}
+	}
+
+	/* 種類：音の取り方の違い。スタイル（見た目の好み）より1段上。
+	 * スタイルの定義に kind があればそれを使う（無ければ下の対応表。どれでもなければスペクトラム）。
+	 * 種類を切り替えても色・大きさはそのまま。スタイルと形は種類ごとに前回のものを覚えておく */
+	const KINDS = {
+		spectrum: { label: 'スペクトラム', sub: '低い音から高い音まで、それぞれの強さを並べて見せます', icon: '<svg viewBox="0 0 44 16"><path d="M3 16V3M8 16V1M13 16V5M18 16V7M23 16V8M28 16V10M33 16V9M38 16V12" stroke="currentColor" stroke-width="3"/></svg>' },
+		level: { label: 'レベルメーター', sub: '音の大きさだけを見せます', icon: '<svg viewBox="0 0 44 16"><rect x="2" y="4" width="40" height="8" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="6" width="25" height="4" fill="currentColor"/></svg>' },
+		osc: { label: 'オシロスコープ', sub: '音の波の形そのものを線で描きます', icon: '<svg viewBox="0 0 44 16"><path d="M1 9C5 9 5 3 9 3S13 12 17 12 20 6 23 6 26 11 29 11 32 2 36 2 39 9 43 8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>' },
+	};
+	const KIND_OF_STYLE = { lv: 'level', osc: 'osc' };
+	const kindOf = (style) => (AV.STYLES[style] && AV.STYLES[style].kind) || KIND_OF_STYLE[style] || 'spectrum';
+	const stylesOf = (kind) => Object.keys(AV.STYLES).filter((k) => kindOf(k) === kind);
+	const styleByKind = {}; // 種類ごとに最後に選んだスタイル
+	for (const [key, k] of Object.entries(KINDS)) {
+		const b = document.createElement('button');
+		b.className = 'kind-btn';
+		b.dataset.kind = key;
+		b.innerHTML = `${k.icon}<span>${k.label}</span><small class="kind-sub">${k.sub}</small>`;
+		b.onclick = () => {
+			const cur = kindOf(opts.style);
+			if (cur === key) return;
+			styleByKind[cur] = opts.style;
+			const list = stylesOf(key);
+			const st = list.includes(styleByKind[key]) ? styleByKind[key] : list[0];
+			if (st) set({ style: st }); // 色はそのまま
+		};
+		$('kinds').appendChild(b);
+	}
+	// レベル・オシロは今はスタイルが1つだけ（その種類専用の見た目）。完成形のネオン・ポップ・クールを「準備中」として見せる
+	for (const key of ['neon', 'pop', 'cool']) {
+		const s = AV.STYLES[key];
+		if (!s) continue;
+		const b = document.createElement('button');
+		b.className = 'style-card soon';
+		b.dataset.soon = key;
+		b.disabled = true;
+		b.title = '準備中';
+		b.innerHTML = `<div class="sw" style="${s.swatch}"></div><b>${s.label}</b>`;
+		$('styles').appendChild(b);
+	}
 
 	/* スタイル */
 	for (const [key, s] of Object.entries(AV.STYLES)) {
@@ -578,9 +1547,9 @@
 		b.innerHTML = `<div class="sw" style="${swStyle}"></div><b>${s.label}</b>`;
 		b.onclick = () => {
 			if (opts.style === key) return;
-			set({ style: key, color1: s.palettes[0].c1, color2: s.palettes[0].c2 });
+			set(Object.assign({ style: key }, AV.pal.toOpts(AV.pal.colorsOf(s.palettes[0], AV.pal.count(key)))));
 		};
-		$('styles').appendChild(b);
+		$('styles').insertBefore(b, $('styles').querySelector('.soon'));
 	}
 
 	/* 形（それぞれ小さくライブ表示） */
@@ -608,10 +1577,10 @@
 	function paintRandom() {
 		const b = $('randPal');
 		if (!b) return;
-		b.style.background = randC ? `linear-gradient(135deg,${randC.c1},${randC.c2})` : '';
-		b.classList.toggle('fresh', !randC);
-		b.dataset.c1 = randC ? randC.c1 : '';
-		b.dataset.c2 = randC ? randC.c2 : '';
+		const rc = randC && (nCol() > 2 && randC.cs && randC.cs.length === nCol() ? randC.cs : nCol() <= 2 ? [randC.c1, randC.c2] : null);
+		b.style.background = rc ? palBg(rc) : '';
+		b.classList.toggle('fresh', !rc);
+		b.dataset.cs = rc ? rc.join(',') : '';
 	}
 	// ルーレットのように色がくるくる変わってから止まる
 	// 押すと、光の軌跡がふちを1周しながら、中の色がなめらかに移り変わって止まる（1フレームずつ描く）
@@ -657,27 +1626,35 @@
 			else {
 				rolling = false;
 				randC = keys[keys.length - 1];
+				if (nCol() > 2) randC.cs = [randC.c1, randC.c2, ...[...Array(nCol() - 2)].map(randHex)]; // 色が3つ以上：残りも完全ランダム
 				paintRandom();
-				set({ color1: randC.c1, color2: randC.c2 });
+				set(randC.cs ? AV.pal.toOpts(randC.cs) : { color1: randC.c1, color2: randC.c2 });
 			}
 		};
 		requestAnimationFrame(frame);
 	}
 	const isHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ''));
-	const hasMine = () => isHex(opts.ucolor1) && isHex(opts.ucolor2);
+	// パレット式（2026/12/06）：スタイルごとの色の数（ふつうは2）。3つ以上なら色の見本を並べ、おすすめの丸は色の数だけ区切った円にする
+	const nCol = () => AV.pal.count(opts.style);
+	const curCols = () => AV.pal.list(opts, nCol());
+	const mineCols = () => AV.pal.list({ style: opts.style, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => ['color' + i, opts['ucolor' + i]])) }, nCol());
+	const palBg = (cs) => cs.length <= 2 ? `linear-gradient(135deg,${cs[0]},${cs[cs.length - 1]})` : `conic-gradient(${cs.map((c, i) => `${c} ${(i * 360) / cs.length}deg ${((i + 1) * 360) / cs.length}deg`).join(',')})`;
+	const sameCols = (a, b) => a.length === b.length && a.every((c, i) => String(c).toLowerCase() === String(b[i]).toLowerCase());
+	const hasMine = () => [...Array(nCol())].every((_, i) => isHex(opts['ucolor' + (i + 1)]));
 	function buildPalettes() {
 		if (palKey === opts.style) return;
 		palKey = opts.style;
 		$('palettes').innerHTML = '';
 		$('palTitle').textContent = AV.STYLES[opts.style].label + 'のおすすめ配色';
-		const add = (c1, c2, name) => {
+		const n = nCol();
+		const add = (cs, name) => {
 			const w = document.createElement('div');
 			w.className = 'pal-wrap';
-			w.innerHTML = `<button class="pal" data-c1="${c1}" data-c2="${c2}" title="${name}" style="background:linear-gradient(135deg,${c1},${c2})"></button><span class="pal-label">${name}</span>`;
-			w.querySelector('button').onclick = () => set({ color1: c1, color2: c2 });
+			w.innerHTML = `<button class="pal${n > 2 ? ' many' : ''}" data-cs="${cs.join(',')}" title="${name}" style="background:${palBg(cs)}"></button><span class="pal-label">${name}</span>`;
+			w.querySelector('button').onclick = () => set(AV.pal.toOpts(cs));
 			$('palettes').appendChild(w);
 		};
-		palettes().forEach((pl) => add(pl.c1, pl.c2, pl.name));
+		palettes().forEach((pl) => add(AV.pal.colorsOf(pl, n), pl.name));
 		// ランダム：押すたびに完全ランダムな2色（変な色になるのも楽しんでもらう）。自分の色は上書きしない
 		const w = document.createElement('div');
 		w.className = 'pal-wrap';
@@ -690,43 +1667,238 @@
 	/* 大きさ */
 	const SIZES = [
 		{ w: 1920, h: 1080, name: '横長', sub: '1920×1080' },
-		{ w: 1280, h: 720, name: '横長（軽め）', sub: '1280×720' },
+		{ w: 1280, h: 720, name: '横長（小さめ）', sub: '1280×720' },
 		{ w: 1080, h: 1080, name: '正方形', sub: '1080×1080' },
 		{ w: 1080, h: 1920, name: '縦長', sub: '1080×1920' },
 		{ w: 1920, h: 360, name: '画面の下に帯', sub: '1920×360' },
 		{ w: 1440, h: 1080, name: '4:3', sub: '1440×1080' },
 	];
+	// 縦横比の文字（1920×1080 → 16:9）。割り切れて小さな数になるときはそのまま、ならないときは「1.78:1」のように
+	function ratioText(w, h) {
+		const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+		const g = gcd(w, h), a = w / g, b = h / g;
+		if (a <= 32 && b <= 32) return a + ':' + b;
+		const near = [[16, 9], [4, 3], [1, 1], [9, 16], [3, 4], [21, 9], [16, 3], [16, 10]].find(([x, y]) => Math.abs(w / h / (x / y) - 1) < 0.01);
+		if (near) return '約' + near[0] + ':' + near[1]; // 1366×768 → 約16:9
+		return w >= h ? (w / h).toFixed(2).replace(/\.?0+$/, '') + ':1' : '1:' + (h / w).toFixed(2).replace(/\.?0+$/, '');
+	}
 	for (const s of SIZES) {
 		const b = document.createElement('button');
 		b.className = 'size-btn';
 		const k = 18 / Math.max(s.w, s.h);
-		b.innerHTML = `<i style="width:${Math.max(3, s.w * k)}px;height:${Math.max(3, s.h * k)}px"></i><span>${s.name}<small>${s.sub}</small></span>`;
+		b.innerHTML = `<i style="width:${Math.max(3, s.w * k)}px;height:${Math.max(3, s.h * k)}px"></i><span>${s.name}<small>${s.sub}</small></span><em class="ratio">${ratioText(s.w, s.h)}</em>`;
 		b.onclick = () => set({ width: s.w, height: s.h });
 		b.dataset.size = s.w + 'x' + s.h;
 		$('sizes').appendChild(b);
 	}
-	$('sw').onchange = (e) => set({ width: Math.max(16, Math.min(7680, parseInt(e.target.value) || 1920)) });
-	$('sh').onchange = (e) => set({ height: Math.max(16, Math.min(4320, parseInt(e.target.value) || 1080)) });
+	/* 幅・高さ：縦横比の固定（鎖）、文字の左右ドラッグ、↑↓キー（Shiftで大きく）で動かす（12-08 OLTO） */
+	const SZ = { width: [16, 7680], height: [16, 7680] }; // 幅と高さは同じ範囲（正方形のときにつまみの位置がそろう。12-08 OLTO）
+	let sizeLock = true, lockAr = null, sizingLocked = false; // lockAr：固定した縦横比（丸めで少しずつずれないように、元の比を覚えておく）
+	const even = (v) => Math.round(v / 2) * 2; // 映像の大きさは偶数にそろえる
+	function setSize(k, v) {
+		const [lo, hi] = SZ[k];
+		v = Math.max(lo, Math.min(hi, even(v)));
+		if (!sizeLock) return set({ [k]: v });
+		const ar = lockAr || opts.width / opts.height;
+		let w = k === 'width' ? v : v * ar, h = k === 'height' ? v : v / ar;
+		// 相手側が範囲を超えるときは、範囲に収まるところで止める
+		const s = Math.min(1, SZ.width[1] / w, SZ.height[1] / h);
+		w *= s; h *= s;
+		const t = Math.max(1, SZ.width[0] / w, SZ.height[0] / h);
+		w *= t; h *= t;
+		sizingLocked = true;
+		set({ width: even(w), height: even(h) });
+		sizingLocked = false;
+	}
+	$('sw').onchange = (e) => setSize('width', parseInt(e.target.value) || opts.width);
+	$('sh').onchange = (e) => setSize('height', parseInt(e.target.value) || opts.height);
+	for (const [id, k] of [['sw', 'width'], ['sh', 'height']]) {
+		$(id).onkeydown = (e) => {
+			if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+			e.preventDefault();
+			setSize(k, opts[k] + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 100 : 10));
+		};
+	}
+	$('sizeLock').onclick = () => {
+		sizeLock = !sizeLock;
+		$('sizeLock').classList.toggle('on', sizeLock);
+		$('sizeLock').setAttribute('aria-pressed', sizeLock);
+		$('sizeLock').title = sizeLock ? '縦横比を固定する（オン）' : '縦横比を固定しない（オフ）';
+		$('sizeLockText').textContent = sizeLock ? '縦横比を固定中' : '幅と高さを別々に動かす';
+		document.querySelector('.size-dims').classList.toggle('unlocked', !sizeLock);
+	};
+	// 桁ごとに回る数字（H-2）：4桁ぶんの列を用意し、上の桁が0のときは空白の段を見せる
+	function buildOdo(el) {
+		el.innerHTML = '';
+		for (let i = 0; i < 4; i++) {
+			const d = document.createElement('span');
+			d.className = 'd';
+			d.innerHTML = '<span>' + [...'0123456789'].map((n) => `<b>${n}</b>`).join('') + '<b>&nbsp;</b></span>';
+			el.appendChild(d);
+		}
+	}
+	function setOdo(el, v) {
+		const s = String(Math.round(v)).padStart(4, ' ').slice(-4);
+		[...el.children].forEach((d, i) => {
+			const ch = s[i], n = ch === ' ' ? 10 : +ch;
+			d.firstChild.style.transform = `translateY(${-n * 1.25}em)`;
+			d.style.width = ch === ' ' ? '0' : ''; // 空白の桁は幅をなくして右にそろえる
+		});
+	}
+	buildOdo($('swOdo'));
+	buildOdo($('shOdo'));
+	$('swR').oninput = (e) => setSize('width', +e.target.value);
+	$('shR').oninput = (e) => setSize('height', +e.target.value);
 
 	/* プレビューをソースと同じ縦横比で表示 */
 	function layoutStage() {
 		const area = $('stageArea').getBoundingClientRect();
 		const ar = opts.width / opts.height;
-		let w = area.width,
+		const room = 20; // 四隅のかぎの分だけ内側に
+		let w = area.width - room,
 			h = w / ar;
-		if (h > area.height) {
-			h = area.height;
+		if (h > area.height - room) {
+			h = area.height - room;
 			w = h * ar;
 		}
 		$('stage').style.width = Math.floor(w) + 'px';
 		$('stage').style.height = Math.floor(h) + 'px';
-		$('sizeTag').textContent = `ソースの大きさ ${opts.width}×${opts.height}`;
+		$('sizeTag').textContent = `ソースの大きさ ${opts.width}×${opts.height}（${ratioText(opts.width, opts.height)}）`;
+		$('sizeRatio').textContent = '＝ ' + ratioText(opts.width, opts.height);
 	}
 	new ResizeObserver(layoutStage).observe($('stageArea'));
+	/* 上のタブの右端も、下の設定の列と同じだけスクロールバーの場所を空ける（12-08 OLTO） */
+	function alignTabs() {
+		const tb = [...document.querySelectorAll('.tab-body')].find((e) => e.offsetParent);
+		if (!tb) return;
+		const sb = tb.offsetWidth - tb.clientWidth; // スクロールバーの幅（場所は常に確保している）
+		$('tabs').style.paddingRight = 12 + sb + 'px';
+	}
+	alignTabs();
+	window.addEventListener('resize', alignTabs);
 
 	/* 入力 → 設定 */
-	for (const k of RANGE_IDS) $(k).oninput = (e) => set({ [k]: parseFloat(e.target.value) });
+	/* 動きタブのつまみは、画面の上では全部 0〜2・1.00＝標準で見せる（2026/12/05 OLTO）。
+	 * 中身の値（schema の min〜max）はそのまま。0＝min、1＝default、2＝max で、その間はまっすぐ割りふる */
+	const DISP02 = ['gain', 'intensity', 'smooth', 'pfall', 'kbounce', 'kflash', 'drop', 'lwidth', 'thick', 'orad', 'count', 'ospeed', 'stars']; // 回転の速さも 0.05〜2.00 の表示に（12-08 1:51 OLTO）。 lwidth（線・縁の太さ）も 0〜2 に（2026-12-07 22:29 OLTO。前は 1〜21 の段）
+	/* 段階で見せるつまみ（2026/12/06 OLTO）：画面の上では 1〜N の整数。中身の値は schema の min〜max をまっすぐ N 段階に割りふる */
+	const DISP_STEPS = {}; // 今は使っていない（lwidth は 0〜2 の表示へ移した）
+	/* 「反応の速さ」（中の名前は smooth）：画面の上だけ向きを逆にする。上げる＝すばやい（2026-12-07 OLTO。前の名前は「なめらかさ」で、上げる＝ゆったり） */
+	const DISP_FLIP = ['smooth'];
+	/* 左端の表示を 0 ではなくする項目（見た目だけ）：バーの太さは 0.05〜2.00（12-08 1:33 OLTO。0 だとバーが消えるように見えるため） */
+	const DISP_LO = { thick: 0.05, orad: 0.05, ospeed: 0.05, stars: 0.2 }; // 中央の円の大きさも同じ（12-08 1:37 OLTO）
+	const toDisp = (k, v) => (DISP_FLIP.includes(k) ? 2 - toDisp0(k, v) : toDisp0(k, v));
+	const fromDisp = (k, d) => fromDisp0(k, DISP_FLIP.includes(k) ? 2 - d : d);
+	/* バーの本数：数字は本当の本数のまま、つまみの上では標準（64）を真ん中に置く（12-08 1:46 OLTO）。
+	 * 左半分＝いちばん少ない本数（バーは 8、ほかの形は 16）〜64、右半分＝64〜128。偶数にそろえる */
+	const cntMin = () => (opts.theme === 'bars' ? 8 : 16);
+	const toDisp0 = (k, v) => {
+		const s = AV.SCHEMA_BY_KEY[k];
+		if (k === 'count') return v <= s.default ? (v - cntMin()) / (s.default - cntMin()) : 1 + (v - s.default) / (s.max - s.default);
+		if (DISP_STEPS[k]) return Math.round(1 + ((v - s.min) / (s.max - s.min)) * (DISP_STEPS[k] - 1));
+		if (!DISP02.includes(k)) return v;
+		const lo = DISP_LO[k] || 0;
+		const sd = s.std ?? s.default; // std：最初の値とは別の「標準」（サビの派手さ＝最初はオフ、標準は0.7）
+		return v <= sd ? lo + (1 - lo) * (v - s.min) / (sd - s.min) : 1 + (v - sd) / (s.max - sd);
+	};
+	const fromDisp0 = (k, d) => {
+		const s = AV.SCHEMA_BY_KEY[k];
+		if (k === 'count') return Math.round((d <= 1 ? cntMin() + (s.default - cntMin()) * d : s.default + (s.max - s.default) * (d - 1)) / 2) * 2;
+		if (DISP_STEPS[k]) return Math.round((s.min + ((d - 1) / (DISP_STEPS[k] - 1)) * (s.max - s.min)) * 1000) / 1000;
+		if (!DISP02.includes(k)) return d;
+		const lo = DISP_LO[k] || 0;
+		const sd = s.std ?? s.default;
+		const v = d <= 1 ? s.min + (sd - s.min) * Math.max(0, d - lo) / (1 - lo) : sd + (s.max - sd) * (d - 1);
+		return Math.round(v * 1000) / 1000;
+	};
+	const SNAP_IDS = ['count', 'thick'];
+	const snapHit = () => { for (const k of SNAP_IDS) $(k).classList.toggle('hit', Math.abs(toDisp(k, opts[k]) - 1) < 0.001); };
+	for (const k of RANGE_IDS) $(k).oninput = (e) => {
+		// 0.05 から始まるつまみ（DISP_LO）も、つまみの幅は 0〜2 のものとそろえて 1.00 を真ん中に置く。0 側に寄せても 0.05 で止める（12-08 1:42 OLTO）
+		if (DISP_LO[k] && parseFloat(e.target.value) < DISP_LO[k]) e.target.value = DISP_LO[k];
+		// H-6 標準でカチッ：本数・太さは 1.00（標準）の近くで吸いつく（12-08 5:06 OLTO）
+		if (SNAP_IDS.includes(k) && Math.abs(parseFloat(e.target.value) - 1) < 0.07) e.target.value = 1;
+		set({ [k]: fromDisp(k, parseFloat(e.target.value)) });
+	};
+	// 0〜2 のつまみ：真ん中（1.00＝標準）に目盛り（CSS の .std）。ダブルクリックで標準に戻る操作は、見て分からないのでなくした（12-08 6:41 OLTO）
+	for (const k of DISP02) {
+		const el = $(k);
+		if (!el) continue;
+		el.classList.add('std');
+	}
+	// ほかのつまみにも、見た目をそろえるため真ん中に同じ目盛りを入れる（12-08 4:41 OLTO「一応全部入れましょう」）。大きさ・切り抜きのつまみは除く
+	for (const el of document.querySelectorAll('aside .row input[type=range]')) if (!['swR', 'shR', 'cropZoom'].includes(el.id)) el.classList.add('std');
+	// 「サビで派手にする」：オフ＝派手さ 0、オン＝前の値（なければ標準）に戻す。画面の上だけの仕組み（2026-12-07 OLTO）
+	var lastDrop = 0; // var：設定の反映（下）から先に呼ばれても困らないように
+	var lastKflash = 0;
+	$('kflashOn').onchange = (e) => set({ kflash: e.target.checked ? (lastKflash > 0 ? lastKflash : AV.SCHEMA_BY_KEY.kflash.std) : 0 });
+	$('dropOn').onchange = (e) => set({ drop: e.target.checked ? (lastDrop > 0 ? lastDrop : AV.SCHEMA_BY_KEY.drop.std) : 0 });
+
+	// 「？」の説明（B8・2026-12-07）：乗せると約0.3秒後に、キーボードで選ぶ・押すとすぐ出る。外す・Esc で消える
+	{
+		const tip = $('tip');
+		let cur = null, timer = 0, pinned = false; // pinned＝押して出したもの（マウスを外しても消さない）
+		const place = (b) => {
+			const r = b.getBoundingClientRect(), w = tip.offsetWidth;
+			const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - 16));
+			let y = r.bottom + 8;
+			if (y + tip.offsetHeight > innerHeight - 8) y = r.top - tip.offsetHeight - 8; // 下に入らないときは上に
+			tip.style.left = x + 'px';
+			tip.style.top = y + 'px';
+			tip.style.setProperty('--ax', (r.left + r.width / 2 - x) + 'px');
+		};
+		const show = (b) => {
+			clearTimeout(timer);
+			if (cur && cur !== b) cur.setAttribute('aria-expanded', 'false');
+			cur = b;
+			tip.textContent = b.dataset.tip;
+			b.setAttribute('aria-expanded', 'true');
+			b.setAttribute('aria-describedby', 'tip');
+			place(b);
+			tip.classList.add('show');
+		};
+		const hide = () => {
+			clearTimeout(timer);
+			if (cur) { cur.setAttribute('aria-expanded', 'false'); cur.removeAttribute('aria-describedby'); }
+			cur = null;
+			pinned = false;
+			tip.classList.remove('show');
+		};
+		document.querySelectorAll('.q').forEach((b) => {
+			b.setAttribute('aria-expanded', 'false');
+			b.onmouseenter = () => { clearTimeout(timer); timer = setTimeout(() => show(b), 300); };
+			b.onmouseleave = () => { if (!pinned) hide(); else clearTimeout(timer); };
+			b.onfocus = () => { if (b.matches(':focus-visible')) show(b); };
+			b.onblur = hide;
+			b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (cur === b && pinned) hide(); else { show(b); pinned = true; } }; // 乗せて出たあとに押しても消えない。もう一度押すと消える // ラベルの中にあっても、つまみやスイッチは動かさない
+		});
+		addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) hide(); });
+		document.querySelector('.tab-body').addEventListener('scroll', hide, { passive: true });
+		addEventListener('resize', hide);
+	}
+	// 「標準（1.00）に戻す」：そのまとまりのつまみを schema の default に戻す。すでに全部標準なら押せない
+	const resetKeys = (b) => b.dataset.keys.split(' ');
+	// std（標準）がある項目（キックで光る強さ）は、オフ（0）のときは触らず、オンのときだけ標準に戻す
+	const stdOf = (k) => AV.SCHEMA_BY_KEY[k].std ?? AV.SCHEMA_BY_KEY[k].default;
+	const resetable = (k) => !(AV.SCHEMA_BY_KEY[k].std != null && !(opts[k] > 0));
+	// 押すと、つまみと数字がいっせいに標準へすべって戻る（アニメーション見本 I-16・12-08 OLTO）。0.42秒、最後はゆっくり。視差効果を減らす設定ではすぐ戻す
+	const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+	document.querySelectorAll('.reset-std').forEach((b) => (b.onclick = () => {
+		const keys = resetKeys(b).filter(resetable), to = Object.fromEntries(keys.map((k) => [k, stdOf(k)]));
+		if (reduceMotion.matches) return set(to);
+		const from = Object.fromEntries(keys.map((k) => [k, opts[k]])), t0 = performance.now(), D = 420;
+		const step = (now) => {
+			const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - p, 3);
+			// 途中は画面だけ動かし、プラグインへ送るのは最後の値だけ（OBSへ途中の値を何十回も送らない）
+			if (p < 1) set(Object.fromEntries(keys.map((k) => [k, from[k] + (to[k] - from[k]) * e])), true);
+			else set(to); // 最後はちょうど標準の値に
+			if (p < 1) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
+	}));
 	for (const k of BOOL_IDS) $(k).onchange = (e) => set({ [k]: e.target.checked });
+	// 「光の点滅」＝データの calm の逆（オン＝calm:false）。最初はオフ＝calm:true（12-08 5:17 OLTO。6:07 名前を「光の点滅」に、止めるのは光る演出だけ）
+	$('strongFx').onchange = (e) => set({ calm: !e.target.checked });
 	let lastSplit = 'grad';
 	$('csplit').onchange = (e) => set({ cfill: e.target.checked ? lastSplit : 'solid' });
 	document.querySelectorAll('#cfill button').forEach((b) => (b.onclick = () => {
@@ -734,8 +1906,18 @@
 		set({ cfill: b.dataset.v });
 	}));
 	$('pcolor').oninput = (e) => set({ pcolor: e.target.value });
-	document.querySelectorAll('.edge-sw').forEach((b) => (b.onclick = () => set({ pcolor: b.dataset.c })));
-	for (const k of ['oshape', 'fshape', 'bshape', 'wreact']) document.querySelectorAll(`#${k} button`).forEach((b) => (b.onclick = () => set({ [k]: b.dataset.v })));
+	// ネオンの縁の光の色（空＝本体と同じ色）
+	$('necolor').oninput = (e) => set({ necolor: e.target.value });
+	$('necv').oninput = () => { const v = $('necv').value.trim(); if (!v) set({ necolor: '' }); else { const c = parseHex(v); if (c) set({ necolor: c }); } };
+	$('necv').onkeydown = (e) => { if (e.key === 'Enter') $('necv').blur(); };
+	$('necv').onblur = () => sync();
+	$('necv').onclick = (e) => e.preventDefault();
+	$('neReset').onclick = (e) => { e.preventDefault(); set({ necolor: '' }); };
+	$('pcv').oninput = () => { const c = parseHex($('pcv').value); if (c) set({ pcolor: c }); };
+	$('pcv').onkeydown = (e) => { if (e.key === 'Enter') $('pcv').blur(); };
+	$('pcv').onblur = () => sync();
+	$('pcv').onclick = (e) => e.preventDefault();
+	for (const k of ['oshape', 'fshape', 'lvframe', 'lvtrail', 'bshape', 'bdir', 'wreact', 'ishape']) document.querySelectorAll(`#${k} button`).forEach((b) => (b.onclick = () => set({ [k]: b.dataset.v })));
 	// 自分で色を選んだら「自分の色」として覚えておく
 	// カラーピッカーは「自分の色」の編集欄。おすすめ配色やランダムを選んでも上書きされない
 	// （まだ登録していないときは今の配色を初期値として出し、触った時点で登録する）
@@ -771,36 +1953,236 @@
 		box.onclick = (e) => e.preventDefault(); // 色の選択画面が開かないように（入力だけにする）
 	}
 	// おすすめ配色を試したあとでも、自分で選んでいた色に戻せる
-	$('minePal').onclick = () => hasMine() && set({ color1: opts.ucolor1, color2: opts.ucolor2 });
-	document.querySelectorAll('#quality button').forEach((b) => (b.onclick = () => set({ quality: b.dataset.q })));
-	$('reset').onclick = () => {
-		if (hosted) {
-			if (current) send({ t: 'reset', id: current });
-		} else {
-			imagePath = '';
-			set(Object.assign({}, AV.DEFAULTS, EXTRA, { audio_source: opts.audio_source }));
+	$('minePal').onclick = () => hasMine() && set(AV.pal.toOpts(mineCols()));
+	/* パレット式：色が3つ以上のスタイルの色の見本（押すと色を選べる）・線の色・色の当て方・1色から作る */
+	function buildPalMany() {
+		const n = nCol(), box = $('palMany');
+		if (box.dataset.n === String(n)) return;
+		box.dataset.n = String(n);
+		box.innerHTML = '';
+		if (n <= 2) return;
+		for (let i = 1; i <= n; i++) {
+			const l = document.createElement('label');
+			l.innerHTML = `<input type="color" data-i="${i}" title="${i}つ目の色"><small>${i}</small>`;
+			l.querySelector('input').oninput = (e) => {
+				const cs = curCols();
+				cs[i - 1] = e.target.value;
+				set(Object.assign(AV.pal.toOpts(cs), AV.pal.toOpts(cs, 'ucolor'))); // 自分で選んだ色は「自分の色」として覚える
+			};
+			box.appendChild(l);
 		}
+	}
+	$('lcolor').oninput = (e) => set({ lcolor: e.target.value });
+	$('lcv').oninput = () => { const c = parseHex($('lcv').value); if (c) set({ lcolor: c }); };
+	$('lcv').onkeydown = (e) => { if (e.key === 'Enter') $('lcv').blur(); };
+	$('lcv').onblur = () => sync();
+	$('lcv').onclick = (e) => e.preventDefault();
+	document.querySelectorAll('#cassign button').forEach((b) => (b.onclick = () => set({ cassign: b.dataset.v })));
+	const gen = { spread: 'opp', tone: 'normal' };
+	const genCols = () => AV.pal.generate($('genBase').value, gen.spread, gen.tone, nCol());
+	function paintGen() {
+		on('#genSpread button', (b) => b.dataset.v === gen.spread);
+		on('#genTone button', (b) => b.dataset.v === gen.tone);
+		$('genOut').innerHTML = genCols().map((c) => `<i style="background:${c}" title="${c.toUpperCase()}"></i>`).join('');
+	}
+	document.querySelectorAll('#genSpread button').forEach((b) => (b.onclick = () => { gen.spread = b.dataset.v; paintGen(); }));
+	document.querySelectorAll('#genTone button').forEach((b) => (b.onclick = () => { gen.tone = b.dataset.v; paintGen(); }));
+	$('genBase').oninput = paintGen;
+	$('gen1').ontoggle = paintGen;
+	$('genApply').onclick = () => { const cs = genCols(); set(Object.assign(AV.pal.toOpts(cs), AV.pal.toOpts(cs, 'ucolor'))); };
+	document.querySelectorAll('#quality button').forEach((b) => (b.onclick = () => set({ quality: b.dataset.q })));
+	// 「最初の状態に戻す」は押し間違えると戻せないので、確認の窓を出してから戻す（2026/12/07 OLTO）
+	$('reset').onclick = () => {
+		const t = $('target'), name = (t && t.selectedOptions[0] && t.selectedOptions[0].textContent) || 'このソース';
+		askConfirm({
+			title: '設定を最初の状態に戻しますか？',
+			msg: `「${name}」のスタイル・形・色・動き・中央の画像などが、すべて最初の状態に戻ります。元には戻せません。（お気に入りに保存した設定と、音声ソースはそのまま残ります）`,
+			ok: '最初の状態に戻す',
+		}, () => {
+			if (hosted) {
+				if (current) send({ t: 'reset', id: current });
+			} else {
+				imagePath = '';
+				set(Object.assign({}, AV.DEFAULTS, EXTRA, { audio_source: opts.audio_source }));
+			}
+			toast('最初の状態に戻しました');
+		});
 	};
+
+	/* お気に入りの設定（プリセット）
+	 * 中身はデータ（設定の名前と値）だけ。読み込むときは、schema.js にある項目・型だけを受け取り、
+	 * 範囲や選べる値は set() → AV.normalize で直す（プラグインに送るときは、さらにC++側で検査される）。
+	 * 中央の画像（PCの中のファイルの場所）・大きさ・音声ソースは含めない。
+	 * 自分の色（ucolor1〜6）は含める（2026-12-08 OLTO）。入っている色だけを書き、読み込むときも入っている色だけ置き換える
+	 * （自分の色が無いファイル・前のお気に入りを読み込んでも、今の自分の色は消えない）。 */
+	const PRESET_KEY = 'av-presets';
+	const PRESET_SKIP = ['image', 'izoom', 'ix', 'iy'];
+	const PRESET_MINE = ['ucolor1', 'ucolor2', 'ucolor3', 'ucolor4', 'ucolor5', 'ucolor6'];
+	const PRESET_KEYS = AV.SCHEMA.filter((k) => (k.page !== false || PRESET_MINE.includes(k.key)) && !PRESET_SKIP.includes(k.key)).map((k) => k.key);
+	let presets = [];
+	try { presets = JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); } catch (e) {}
+	if (!Array.isArray(presets)) presets = [];
+	const savePresets = () => { try { localStorage.setItem(PRESET_KEY, JSON.stringify(presets)); } catch (e) {} };
+	// 知らない項目・型の違う値を捨てる
+	function cleanPreset(v) {
+		const out = {};
+		if (!v || typeof v !== 'object') return out;
+		for (const key of PRESET_KEYS) {
+			if (!(key in v)) continue;
+			const k = AV.SCHEMA_BY_KEY[key], x = v[key];
+			const ok = k.type === 'bool' ? typeof x === 'boolean' : k.type === 'number' || k.type === 'int' ? typeof x === 'number' && isFinite(x) : typeof x === 'string' && x.length <= 64;
+			if (ok && !(PRESET_MINE.includes(key) && !x)) out[key] = x; // 空の自分の色は持たない（今の自分の色を消さない）
+		}
+		return out;
+	}
+	const currentPreset = () => Object.fromEntries(PRESET_KEYS.filter((k) => !(PRESET_MINE.includes(k) && !opts[k])).map((k) => [k, opts[k]]));
+	const presetName = (n) => String(n || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 20);
+	function renderPresets() {
+		const box = $('presets');
+		box.textContent = '';
+		presets.forEach((p, i) => {
+			const chip = document.createElement('span');
+			chip.className = 'preset';
+			chip.dataset.name = p.name;
+			const b = document.createElement('button');
+			b.textContent = p.name;
+			b.title = '「' + p.name + '」を呼び出す';
+			b.onclick = () => set(cleanPreset(p.v));
+			const d = document.createElement('button');
+			d.className = 'del';
+			d.textContent = '×';
+			d.title = '削除';
+			d.onclick = () => confirmDelete(d, p.name, () => { const j = presets.indexOf(p); if (j >= 0) presets.splice(j, 1); savePresets(); renderPresets(); });
+			chip.append(b, d);
+			box.append(chip);
+		});
+	}
+	// 消す前の確認：×の下に小さな確認を出す。「削除する」で消す。「やめる」・外を押す・Esc で閉じる
+	function confirmDelete(anchor, name, ok) {
+		document.querySelector('.confirm-pop')?.remove();
+		const pop = document.createElement('div');
+		pop.className = 'confirm-pop';
+		pop.setAttribute('role', 'alertdialog');
+		const msg = document.createElement('p');
+		msg.textContent = '「' + name + '」を削除しますか？';
+		const row = document.createElement('div');
+		row.className = 'row2';
+		const no = document.createElement('button');
+		no.className = 'btn';
+		no.textContent = 'やめる';
+		const yes = document.createElement('button');
+		yes.className = 'btn del-ok';
+		yes.textContent = '削除する';
+		row.append(no, yes);
+		pop.append(msg, row);
+		document.body.appendChild(pop);
+		const r = anchor.getBoundingClientRect(), cl = (anchor.closest('.preset') || anchor).getBoundingClientRect();
+		pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, cl.left)) + 'px'; // 札の左端にそろえる（右の列からはみ出さない）
+		pop.style.top = (r.bottom + pop.offsetHeight + 6 > innerHeight ? r.top - pop.offsetHeight - 6 : r.bottom + 6) + 'px';
+		const close = () => { pop.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc, true); };
+		const outside = (e) => { if (!pop.contains(e.target)) close(); };
+		const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); anchor.focus(); } };
+		no.onclick = () => { close(); anchor.focus(); };
+		yes.onclick = () => { close(); ok(); };
+		setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', esc, true); }, 0);
+		no.focus(); // うっかり Enter で消えないよう、最初は「やめる」に合わせる
+	}
+	function addPreset(name, v) {
+		name = presetName(name) || '設定' + (presets.length + 1);
+		const i = presets.findIndex((p) => p.name === name); // 同じ名前は上書き
+		if (i >= 0) presets[i].v = v;
+		else presets.push({ name, v });
+		if (presets.length > 30) presets.shift();
+		savePresets();
+		renderPresets();
+	}
+	$('presetSave').onclick = () => {
+		const inp = $('presetName'), from = inp.getBoundingClientRect();
+		const name = presetName(inp.value) || '設定' + (presets.length + 1);
+		addPreset(name, currentPreset());
+		inp.value = '';
+		const chip = [...$('presets').children].find((c) => c.dataset.name === name);
+		if (!chip || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		// 札の形をした影を入力欄の左端に置き、一覧の札の位置まで飛ばす。着いたら本物の札を見せて、少し弾ませる
+		const to = chip.getBoundingClientRect(), g = document.createElement('span');
+		g.className = 'preset-ghost';
+		g.textContent = name;
+		Object.assign(g.style, { left: from.left + 'px', top: from.top + (from.height - to.height) / 2 + 'px' });
+		document.body.appendChild(g);
+		chip.style.visibility = 'hidden';
+		requestAnimationFrame(() => requestAnimationFrame(() => { g.style.transform = `translate(${to.left - from.left}px, ${to.top - (from.top + (from.height - to.height) / 2)}px)`; }));
+		setTimeout(() => { g.remove(); chip.style.visibility = ''; chip.classList.add('landed'); }, 460);
+	};
+	$('presetName').onkeydown = (e) => { if (e.key === 'Enter') $('presetSave').click(); };
+	$('presetExport').onclick = () => {
+		const name = presetName($('presetName').value) || AV.STYLES[opts.style].label + '・' + AV.THEMES[opts.theme].label;
+		const data = { app: 'sound-visualizer', kind: 'preset', version: 1, name, settings: currentPreset() };
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, '\t')], { type: 'application/json' }));
+		a.download = name.replace(/[\\/:*?"<>|]/g, '_') + '.json';
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+	};
+	$('presetImport').onclick = () => $('presetFile').click();
+	$('presetFile').onchange = async (e) => {
+		const f = e.target.files[0];
+		e.target.value = '';
+		if (!f || f.size > 64 * 1024) return;
+		let data = null;
+		try { data = JSON.parse(await f.text()); } catch (err) {}
+		if (!data || data.app !== 'sound-visualizer' || data.kind !== 'preset') return alertBox('Sound Visualizer の設定ファイルではないようです');
+		const v = cleanPreset(data.settings);
+		if (!Object.keys(v).length) return alertBox('読み込める設定がありませんでした');
+		addPreset(data.name || f.name.replace(/\.json$/i, ''), v);
+		set(v);
+	};
+	// 画面の下に短いお知らせを出す（数秒で消える）。ブラウザの alert() は OBS の中で止まるので使わない（2026/12/07）
+	let toastTimer = 0;
+	function toast(msg, kind) {
+		const el = $('toast');
+		el.textContent = msg;
+		el.classList.toggle('err', kind === 'err');
+		el.classList.add('show');
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(() => el.classList.remove('show'), kind === 'err' ? 5000 : 3000);
+	}
+	// 確認の窓。「やめる」・Esc・窓の外を押すと何もしない。最初は「やめる」にフォーカス（Enter の押し間違いで消えないように）
+	function askConfirm(o, onYes) {
+		const back = $('confirm'), yes = $('confirmYes'), no = $('confirmNo');
+		const before = document.activeElement;
+		$('confirmTitle').textContent = o.title;
+		$('confirmMsg').textContent = o.msg;
+		yes.textContent = o.ok || 'OK';
+		const close = () => { back.classList.add('hidden'); document.removeEventListener('keydown', onKey, true); if (before && before.focus) before.focus(); };
+		const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+		yes.onclick = () => { close(); onYes(); };
+		no.onclick = close;
+		back.onclick = (e) => { if (e.target === back) close(); };
+		document.addEventListener('keydown', onKey, true);
+		back.classList.remove('hidden');
+		no.focus();
+	}
+	// ブラウザの alert() は使わない（OBSの中では止まってしまうため）。説明欄に一時的に出す
+	function alertBox(msg) {
+		const h = $('presetName');
+		h.value = '';
+		h.placeholder = msg;
+		setTimeout(() => (h.placeholder = '名前（例：雑談用）'), 3500);
+	}
+	renderPresets();
 
 	/* プレビューの背景（パネルだけの表示設定。OBSには関係しない） */
 	const BGKEY = 'av-panel-bg';
-	let bgPref = { mode: 'scene', color: '#2a2b30' };
+	let bgPref = { mode: 'scene' };
 	try { Object.assign(bgPref, JSON.parse(localStorage.getItem(BGKEY) || '{}')); } catch (e) {}
+	if (!['scene', 'checker', 'light', 'dark'].includes(bgPref.mode)) bgPref.mode = 'scene'; // 前の「背景サンプル（好きな色）」はデフォルトに
 	function applyBg(patch) {
 		Object.assign(bgPref, patch || {});
 		try { localStorage.setItem(BGKEY, JSON.stringify(bgPref)); } catch (e) {}
 		$('stage').className = 'stage bg-' + bgPref.mode;
-		$('stage').style.setProperty('--sample', bgPref.color);
 		on('#bg button', (b) => b.dataset.bg === bgPref.mode);
-		$('bgSample').classList.toggle('hidden', bgPref.mode !== 'sample');
-		const preset = [...document.querySelectorAll('.bg-sw')].some((b) => b.dataset.c === bgPref.color);
-		on('.bg-sw', (b) => b.dataset.c === bgPref.color);
-		$('bgColor').closest('.bg-pick').classList.toggle('on', !preset);
-		$('bgColor').value = bgPref.color;
 	}
 	document.querySelectorAll('#bg button').forEach((b) => (b.onclick = () => applyBg({ mode: b.dataset.bg })));
-	document.querySelectorAll('.bg-sw').forEach((b) => (b.onclick = () => applyBg({ color: b.dataset.c })));
-	$('bgColor').oninput = (e) => applyBg({ color: e.target.value });
 
 	/* ---------- 中央の画像：選ぶのはプラグイン（OBS）、ここでは円に入れる位置を決めるだけ ---------- */
 	const crop = { img: null, zoom: 1, ox: 0, oy: 0, last: null };
@@ -848,7 +2230,7 @@
 			$('crop').classList.remove('hidden');
 			cropDraw();
 		};
-		im.onerror = () => alert('画像を読み込めませんでした。別の画像を選んでください。');
+		im.onerror = () => toast('画像を読み込めませんでした。別の画像を選んでください。', 'err'); // alert() は OBS の中で止まるので使わない
 		im.src = url;
 	}
 	const toView = (e) => {
@@ -918,7 +2300,7 @@
 
 	/* ---------- 設定の反映 ---------- */
 	const themeByStyle = {}; // スタイルごとに最後に選んだ形（スタイルを戻したときに形も戻す）
-	function set(patch) {
+	function set(patch, screenOnly) {
 		if (patch.style && patch.style !== opts.style) {
 			themeByStyle[opts.style] = opts.theme;
 			const allowed = AV.allowedThemes(patch.style);
@@ -928,6 +2310,7 @@
 		if (opts.theme !== 'bars' && opts.count < 16) opts.count = 16;
 		AV.normalize(opts);
 		updateMinis();
+		if (screenOnly) return sync(); // 画面だけ（標準に戻すアニメーションの途中）。lastSent はそのままなので、最後の set で差分がまとめて送られる
 		// 変わった項目だけをプラグインへ
 		const now = snapshot(),
 			diff = {};
@@ -938,7 +2321,7 @@
 		} else {
 			try {
 				const { image, ...rest } = opts;
-				localStorage.setItem(STORE, JSON.stringify(rest));
+				localStorage.setItem(storeKey(), JSON.stringify(rest));
 			} catch (e) {}
 		}
 		if ('audio_source' in diff) fillAudio();
@@ -946,36 +2329,177 @@
 	}
 
 	const on = (sel, f) => document.querySelectorAll(sel).forEach((b) => b.classList.toggle('on', f(b)));
+	// 項目が出たり消えたりするとき、パッと変わらず、すっと開く／閉じる（2026-12-07 20:29 OLTO）。
+	// 出た項目は一瞬うっすらティールの地にして、何が出てきたか分かるように。OS で動きを減らす設定なら動かさない
+	const SHOW_SEL = '.row, .toggle, .field, .group, .sub-block, .hint';
+	const showAnims = new Set();
+	let showReady = false;
 	function sync() {
+		const tab = document.querySelector('aside .tab.on');
+		if (!showReady || !tab || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			showReady = true;
+			return sync0();
+		}
+		for (const a of [...showAnims]) a.finish();
+		const els = [...tab.querySelectorAll(SHOW_SEL)];
+		const before = new Map(els.map((el) => [el, el.offsetParent !== null ? { h: el.offsetHeight, d: getComputedStyle(el).display, cs: getComputedStyle(el) } : null]));
+		const snap = new Map([...before].filter(([, b]) => b).map(([el, b]) => [el, { h: b.h, d: b.d, mt: b.cs.marginTop, mb: b.cs.marginBottom, pt: b.cs.paddingTop, pb: b.cs.paddingBottom }]));
+		sync0();
+		if (document.querySelector('aside .tab.on') !== tab) return;
+		const shown = [], gone = [];
+		for (const el of els) {
+			const was = snap.get(el), now = el.offsetParent !== null;
+			if (was && !now) gone.push(el);
+			else if (!was && now) shown.push(el);
+		}
+		const outer = (list) => list.filter((el) => !list.some((p) => p !== el && p.contains(el))); // 外側のまとまりだけ動かす
+		const S = outer(shown), G = outer(gone);
+		if (S.length + G.length > 24) return; // 種類やスタイルの切り替えのように大きく変わるときは動かさない
+		const track = (el, a, clean) => { showAnims.add(a); a.onfinish = a.oncancel = () => { showAnims.delete(a); clean && clean(); }; };
+		// 2026-12-07 23:56 OLTO コメント「本数を動かせなくなる瞬間があった」：高さを動かすと、そのあいだ下の項目（本数のつまみなど）が
+		// マウスの下でずれて掴めない。高さはすぐ変え（位置はすぐ決まる）、出た項目だけ薄い→濃いとティールの地で知らせる。消える項目は動かさない
+		for (const el of S) {
+			track(el, el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }));
+			if (!el.classList.contains('group')) track(el, el.animate([{ backgroundColor: 'rgba(89,197,200,.16)' }, { backgroundColor: 'rgba(89,197,200,0)' }], { duration: 1100, easing: 'ease-out' }));
+		}
+	}
+	function sync0() {
+		snapHit();
+		renderVList();
 		buildPalettes();
 		on('.style-card', (c) => c.dataset.style === opts.style);
+		const kind = kindOf(opts.style);
+		on('.kind-btn', (b) => b.dataset.kind === kind);
+		$('kindDesc').textContent = KINDS[kind].sub;
+		const single = kind !== 'spectrum' && stylesOf(kind).length < 2; // スタイルがまだ1つだけの種類
+		// 種類ごとのネオン・ポップ・クール：スタイルの定義に look（neon など）があれば、その準備中の札の場所に本物を出す
+		const looks = stylesOf(kind).map((k) => AV.STYLES[k].look).filter(Boolean);
+		document.querySelectorAll('.style-card[data-style]').forEach((c) => {
+			const lk = AV.STYLES[c.dataset.style].look;
+			c.classList.toggle('hidden', (single && !lk) || kindOf(c.dataset.style) !== kind);
+			const soon = lk && document.querySelector(`.style-card.soon[data-soon="${lk}"]`);
+			if (soon && kindOf(c.dataset.style) === kind) soon.before(c);
+		});
+		document.querySelectorAll('.style-card.soon').forEach((c) => c.classList.toggle('hidden', !single || looks.includes(c.dataset.soon)));
+		$('styleSoon').classList.toggle('hidden', !single);
+		$('styleSoon').textContent = ['neon', 'pop', 'cool'].filter((k) => !looks.includes(k)).map((k) => AV.STYLES[k].label).join('・') + 'は、この種類の描き方を用意してから選べるようにします（準備中）。';
 		on('.theme-card', (c) => c.dataset.theme === opts.theme);
 		const allowedT = AV.allowedThemes(opts.style);
 		document.querySelectorAll('.theme-card').forEach((c) => c.classList.toggle('hidden', !allowedT.includes(c.dataset.theme)));
-		on('#palettes .pal', (p) => p.dataset.c1.toLowerCase() === String(opts.color1).toLowerCase() && p.dataset.c2.toLowerCase() === String(opts.color2).toLowerCase());
+		on('#palettes .pal', (p) => !!p.dataset.cs && sameCols(p.dataset.cs.split(','), curCols()));
 		$('themeDesc').textContent = AV.THEMES[opts.theme].desc;
 		$('themeHint').textContent = AV.THEMES[opts.theme].hint || '';
 		$('themeHint').classList.toggle('hidden', !AV.THEMES[opts.theme].hint);
-		$('shapeTitle').textContent = AV.THEMES[opts.theme].label + 'の設定';
-		for (const k of ['oshape', 'fshape', 'wreact']) on(`#${k} button`, (b) => b.dataset.v === opts[k]);
+		$('shapeTitle').textContent = '詳細設定'; // 形やスタイルに関係なく同じ名前（2026-12-07 OLTO。前は「バーの設定」など形の名前）
+		for (const k of ['oshape', 'fshape', 'lvframe', 'lvtrail', 'wreact', 'ishape']) on(`#${k} button`, (b) => b.dataset.v === opts[k]);
 		on('#bshape button', (b) => b.dataset.v === AV.barShape(opts));
+		on('#bdir button', (b) => b.dataset.v === opts.bdir);
 		on('#cfill button', (b) => b.dataset.v === opts.cfill);
 		on('#quality button', (b) => b.dataset.q === opts.quality);
-		on('.edge-sw', (b) => b.dataset.c.toLowerCase() === String(opts.pcolor).toLowerCase());
 		on('.size-btn', (b) => b.dataset.size === opts.width + 'x' + opts.height);
 		for (const k of BOOL_IDS) $(k).checked = !!opts[k];
+		$('strongFx').checked = !opts.calm;
 		if (opts.cfill !== 'solid') lastSplit = opts.cfill;
 		$('csplit').checked = opts.cfill !== 'solid';
-		$('cfillField').classList.toggle('hidden', opts.cfill === 'solid');
-		$('pcolor').value = opts.pcolor;
-		$('pcolorField').classList.toggle('hidden', !opts.pline);
-		document.querySelectorAll('.group[data-style]').forEach((el) => el.classList.toggle('hidden', el.dataset.style !== opts.style));
-		document.querySelectorAll('[data-for]').forEach((el) => el.classList.toggle('hidden', !el.dataset.for.split(' ').includes(opts.theme)));
-		$('count').min = opts.theme === 'bars' ? 8 : 16;
-		for (const k of RANGE_IDS) {
-			$(k).value = opts[k];
-			$(k + 'V').textContent = AV.SCHEMA_BY_KEY[k].type === 'int' ? opts[k] : Number(opts[k]).toFixed(2);
+		$('cfillField').classList.toggle('hidden', opts.cfill === 'solid' || nCol() > 2);
+		// パレット式：色が3つ以上なら「メイン・サブ」の欄・サブカラーの切り替えの代わりに、色の見本の並びと「色の当て方」を出す
+		const many = nCol() > 2;
+		buildPalMany();
+		document.querySelector('.tab[data-tab="color"] .colors').classList.toggle('hidden', many);
+		$('csplitRow').classList.toggle('hidden', many);
+		$('palMany').classList.toggle('hidden', !many);
+		$('cassignField').classList.toggle('hidden', !many);
+		on('#cassign button', (b) => b.dataset.v === opts.cassign);
+		const lineOn = !!(AV.STYLES[opts.style] && AV.STYLES[opts.style].lineColor);
+		$('lcolorField').classList.toggle('hidden', !lineOn);
+		$('lcolor').value = opts.lcolor;
+		if (document.activeElement !== $('lcv')) $('lcv').value = String(opts.lcolor).toUpperCase();
+		if (many) {
+			const cs = hasMine() ? mineCols() : curCols();
+			document.querySelectorAll('#palMany input').forEach((inp) => (inp.value = cs[inp.dataset.i - 1]));
 		}
+		if ($('gen1').open) paintGen();
+		$('pcolor').value = opts.pcolor;
+		if (document.activeElement !== $('pcv')) $('pcv').value = String(opts.pcolor).toUpperCase();
+		$('pcolorField').classList.toggle('hidden', !opts.pline);
+		$('necolor').value = opts.necolor || opts.color1;
+		if (document.activeElement !== $('necv')) $('necv').value = opts.necolor ? String(opts.necolor).toUpperCase() : '';
+		$('neReset').hidden = !opts.necolor;
+		$('necolorField').classList.toggle('hidden', !opts.nedge);
+		document.querySelectorAll('.group[data-style]').forEach((el) => el.classList.toggle('hidden', !el.dataset.style.split(' ').includes(opts.style))); // data-style は空白区切りで複数書ける（レベルのポップ lvPop など）
+		document.querySelectorAll('[data-for]').forEach((el) => el.classList.toggle('hidden', !el.dataset.for.split(' ').includes(opts.theme)));
+		// スタイルによって出し分ける項目（data-hide-style：そのスタイルでは隠す／data-only-style：そのスタイルだけ出す）と、
+		// スタイルによって名前が変わるボタン（data-label-スタイル名）
+		document.querySelectorAll('[data-hide-style],[data-only-style]').forEach((el) => {
+			const hide = el.dataset.hideStyle && el.dataset.hideStyle.split(' ').includes(opts.style);
+			const only = el.dataset.onlyStyle && !el.dataset.onlyStyle.split(' ').includes(opts.style);
+			el.classList.toggle('hide-st', !!(hide || only));
+		});
+		document.querySelectorAll('button').forEach((b) => {
+			if (!Object.keys(b.dataset).some((k) => k.startsWith('label'))) return;
+			if (b.dataset.labelDefault === undefined) b.dataset.labelDefault = b.textContent;
+			const k = 'label' + opts.style.charAt(0).toUpperCase() + opts.style.slice(1);
+			b.textContent = b.dataset[k] || b.dataset.labelDefault;
+		});
+		$('ospeedRow').classList.toggle('hide-st', !opts.spin); // 回転しないときは速さを出さない
+		if ($('pfallRow')) $('pfallRow').classList.toggle('hide-st', !opts.peaks); // ピークを出さないときは落ちる速さも出さない
+		$('ishapeLabel').textContent = ['bars', 'frame'].includes(opts.theme) ? 'バーの形' : '角の形';
+		// 組み合わせによって効かない項目を隠す（2026-12-06 設定項目の点検で決定。決まりは schema.js の AV_HIDE＝データ）
+		const hideKeys = window.AV_HIDDEN_KEYS ? AV_HIDDEN_KEYS(opts) : new Set();
+		document.querySelectorAll('.hide-ck').forEach((el) => el.classList.remove('hide-ck'));
+		for (const k of hideKeys) {
+			const el = $(k);
+			const box = el && (el.closest('.row, .toggle, .field') || el.closest('.group'));
+			if (box) box.classList.add('hide-ck');
+		}
+		document.querySelectorAll('[data-hint-of]').forEach((p) => p.classList.toggle('hide-ck', p.dataset.hintOf.split(' ').every((k) => hideKeys.has(k))));
+		// ほかの設定しだいで効く項目は、隠さずに暗くして動かせなくする（schema.js の AV_DIM。2026-12-07 OLTO）
+		const dimKeys = window.AV_DIMMED_KEYS ? AV_DIMMED_KEYS(opts) : new Set();
+		document.querySelectorAll('.dim-ck').forEach((el) => {
+			el.classList.remove('dim-ck');
+			el.querySelectorAll('input, select').forEach((i) => (i.disabled = false));
+		});
+		// 光の点滅がオフのあいだは「キックで光らせる」も光らないので、暗くして理由を出す（12-08 6:07）
+		if (opts.calm) dimKeys.add('kflashOn').add('kflash');
+		$('kflashNote').hidden = !opts.calm;
+		for (const k of dimKeys) {
+			const el = $(k);
+			const box = el && el.closest('.row, .toggle, .field');
+			if (!box) continue;
+			box.classList.add('dim-ck');
+			box.querySelectorAll('input, select').forEach((i) => (i.disabled = true));
+		}
+		// 線の太さ（lwidth）は、対応する項目の真下に置く（2026-12-07 OLTO）
+		//   ネオン＝縁の光量の下（縁のある形＝縁の太さ、線の形＝線の太さ）／ポップ＝「縁の色」の下（縁の太さ。12-08 6:25 OLTO：縁をつける→縁の色→縁の太さの順に）／ほか＝バーの太さの下（線の太さ）
+		{
+			const row = $('lwidthRow'),
+				toNeon = opts.style === 'neon',
+				toPop = opts.style === 'pop',
+				lineBody = toNeon && ((opts.theme === 'frame' && opts.fshape === 'line') || (opts.theme === 'orbit' && opts.oshape === 'line') || opts.theme === 'wave'),
+				edge = toNeon || toPop; // 2026-12-08 OLTO：ネオンは線の形も「縁の光量・縁の太さ」にそろえた
+			const anchor = toNeon ? $('eglowRow') : toPop ? $('pcolorField') : $('thickRow');
+			if (row.previousElementSibling !== anchor) anchor.after(row);
+			$('lwidthName').textContent = edge ? '縁の太さ' : '線の太さ';
+			// バーの本数の説明：ラインの形では「本数」に見えないので、線を作る点の数だと書き足す（12-08 1:55 OLTO）
+			$('lwidthQ').dataset.tip = toPop ? 'ポップの縁の太さです。「縁をつける」がオフのときは使えません。' : lineBody ? '光る線と、そのまわりの光る縁の太さです。線の形では、線そのものの太さも一緒に変わります。' : edge ? '光る縁の線の太さです。0 にすると光の線が消えて、まわりのぼんやりした光だけ残ります。縁の光量を 0 より上げると使えます。' : lineBody ? '光る線と、そのまわりの光る縁の太さです。線の形では、線そのものの太さも一緒に変わります。' : toNeon ? '光る線そのものの太さです。' : '輪郭線・線の太さです。';
+		}
+		// 「見た目の調整」：中に出ている項目がなければまとまりごと隠す
+		const adj = $('lookAdj');
+		if (adj && ![...adj.querySelectorAll('.row, .toggle, .field')].some((c) => !c.classList.contains('hidden') && !c.classList.contains('hide-st') && !c.classList.contains('hide-ck'))) adj.classList.add('hide-ck');
+		// 「見た目」「動き」の小見出し：中に出ている項目がなければ見出しごと隠す
+		document.querySelectorAll('.sub-block').forEach((sb) => sb.classList.toggle('hidden', ![...sb.children].some((c) => c.tagName !== 'H3' && !c.classList.contains('hint') && !c.classList.contains('hidden') && !c.classList.contains('hide-st') && !c.classList.contains('hide-ck'))));
+		for (const k of RANGE_IDS) {
+			const dv = toDisp(k, opts[k]);
+			$(k).value = dv;
+			$(k + 'V').textContent = AV.SCHEMA_BY_KEY[k].type === 'int' || DISP_STEPS[k] ? (DISP_STEPS[k] ? dv : opts[k]) : Number(DISP_LO[k] ? $(k).value : dv).toFixed(2); // バーの太さはつまみの位置（0.05 刻み）の数字を出す
+		}
+		document.querySelectorAll('.reset-std').forEach((b) => (b.disabled = resetKeys(b).filter(resetable).every((k) => Math.abs(opts[k] - stdOf(k)) < 1e-6)));
+		if (opts.drop > 0) lastDrop = opts.drop;
+		$('dropOn').checked = opts.drop > 0;
+		$('dropRow').classList.toggle('hidden', !(opts.drop > 0));
+		if (opts.kflash > 0) lastKflash = opts.kflash;
+		$('kflashOn').checked = opts.kflash > 0;
+		$('kflashRow').classList.toggle('hidden', !(opts.kflash > 0));
 		const e1 = hasMine() ? opts.ucolor1 : opts.color1,
 			e2 = hasMine() ? opts.ucolor2 : opts.color2;
 		$('color1').value = e1;
@@ -987,12 +2511,17 @@
 		// 自分の色：まだ選んでいなければ点線の空き枠、選ぶとメインカラー→サブカラーのグラデーションで登録
 		const mp = $('minePal');
 		mp.classList.toggle('empty', !hasMine());
-		mp.style.background = hasMine() ? `linear-gradient(135deg,${opts.ucolor1},${opts.ucolor2})` : '';
-		mp.title = hasMine() ? '自分の色' : 'メインカラー・サブカラーを選ぶと、ここに登録されます';
-		mp.classList.toggle('on', hasMine() && same(opts.ucolor1, opts.color1) && same(opts.ucolor2, opts.color2));
+		mp.style.background = hasMine() ? palBg(mineCols()) : '';
+		mp.title = hasMine() ? '自分の色' : nCol() > 2 ? '色の見本を選ぶと、ここに登録されます' : 'メインカラー・サブカラーを選ぶと、ここに登録されます';
+		mp.classList.toggle('on', hasMine() && sameCols(mineCols(), curCols()));
 		$('imgAdjust').classList.toggle('hidden', !imagePath);
 		$('imgPrev').src = opts.image || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 		$('sw').value = opts.width;
+		if (!sizingLocked) lockAr = opts.width / opts.height; // プリセットや鎖オフで変えたときは、その比を新しく覚える
+		$('swR').value = opts.width;
+		setOdo($('swOdo'), opts.width);
+		setOdo($('shOdo'), opts.height);
+		$('shR').value = opts.height;
 		$('sh').value = opts.height;
 		$('sizeHint').textContent =
 			opts.theme === 'frame'
@@ -1085,7 +2614,7 @@
 
 		function setMode(mode) {
 			Demo.mode = mode;
-			$('player').classList.toggle('hidden', mode !== 'file');
+			$('player').classList.toggle('hidden', mode !== 'file' && mode !== 'song');
 			useAudio(mode === 'sim' ? sim : real);
 			$('audioSrc').value = mode;
 		}
@@ -1106,6 +2635,55 @@
 				note('「' + file.name + '」の音で動いています');
 			} catch (e) {
 				note('再生できませんでした。別のファイルを選んでください。', true);
+			}
+		}
+
+		/* サンプル曲（電脳都市にて In the Cyber City）：audio フォルダの MP3 を再生して、その音で動かす。
+		 * ページをファイルから直接開いたとき（開発用）は、ブラウザの決まりで MP3 の音を解析できないので、
+		 * 同じ曲を文字にした audio/in-the-cyber-city.js を読み込んで使う */
+		const SONG = { mp3: 'audio/in-the-cyber-city.mp3', js: 'audio/in-the-cyber-city.js', title: '電脳都市にて In the Cyber City', url: null };
+		function songUrl() {
+			if (SONG.url) return Promise.resolve(SONG.url);
+			if (location.protocol !== 'file:') return Promise.resolve((SONG.url = SONG.mp3));
+			return new Promise((ok, ng) => {
+				const s = document.createElement('script');
+				s.src = SONG.js;
+				s.onload = () => {
+					const bin = atob(window.SV_SONG_B64 || '');
+					const u8 = new Uint8Array(bin.length);
+					for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+					delete window.SV_SONG_B64;
+					ok((SONG.url = URL.createObjectURL(new Blob([u8], { type: 'audio/mpeg' }))));
+				};
+				s.onerror = ng;
+				document.head.appendChild(s);
+			});
+		}
+		async function startSong() {
+			const ctx = ensureCtx();
+			$('audioSrc').value = Demo.mode; // 読み込み終わるまでは今のまま
+			note('サンプル曲を読み込んでいます…');
+			let url;
+			try {
+				url = await songUrl();
+			} catch (e) {
+				note('サンプル曲を読み込めませんでした。', true);
+				return;
+			}
+			disconnectInputs();
+			const player = $('player');
+			if (player.dataset.url) URL.revokeObjectURL(player.dataset.url);
+			delete player.dataset.url;
+			player.src = url;
+			if (!Demo.fileNode) Demo.fileNode = ctx.createMediaElementSource(player);
+			Demo.fileNode.connect(Demo.analyser);
+			Demo.fileNode.connect(ctx.destination); // 自分にも聞こえるように
+			setMode('song');
+			try {
+				await player.play();
+				note('サンプル曲「' + SONG.title + '」の音で動いています');
+			} catch (e) {
+				note('再生できませんでした。下の再生ボタンを押してください。', true);
 			}
 		}
 
@@ -1164,6 +2742,7 @@
 		/* 音の入り口の選び方（OBS版の「音声」欄の代わり） */
 		setTimeout(() => fillSelect($('audioSrc'), [
 			{ value: 'sim', label: 'デモの音（疑似）' },
+			{ value: 'song', label: 'サンプル曲で試す（電脳都市にて）' },
 			{ value: 'file', label: '音楽ファイルで試す…' },
 			{ value: 'display', label: 'PCで流れている音で試す' },
 			{ value: 'mic', label: 'マイクで試す' },
@@ -1173,6 +2752,8 @@
 			if (v === 'sim') {
 				disconnectInputs();
 				setMode('sim');
+			} else if (v === 'song') {
+				startSong();
 			} else if (v === 'file') {
 				$('audioSrc').value = Demo.mode; // ファイルを選び終わるまでは今のまま
 				$('musicFile').click();
@@ -1225,11 +2806,94 @@
 			let sq = 0;
 			for (let i = 0; i < Demo.time.length; i++) sq += Demo.time[i] * Demo.time[i];
 			const l = 10 * Math.log10(sq / Demo.time.length + 1e-12);
-			real.push({ b, k: 10 * Math.log10(ke + 1e-12), l });
+			// 振動そのもの（オシロ用）：プラグインと同じ形（2つずつ平均して1024個・16ビット整数・base64）
+			const wn = Demo.time.length >> 1,
+				wi = new Int16Array(wn);
+			for (let i = 0; i < wn; i++) wi[i] = Math.max(-32768, Math.min(32767, Math.round((Demo.time[2 * i] + Demo.time[2 * i + 1]) * 16384)));
+			const wb = new Uint8Array(wi.buffer);
+			let ws = '';
+			for (let i = 0; i < wb.length; i++) ws += String.fromCharCode(wb[i]);
+			real.push({ b, k: 10 * Math.log10(ke + 1e-12), l, w: btoa(ws), wr: sr / 2 });
 			$('meter').style.width = Math.max(0, Math.min(100, ((l + 50) / 45) * 100)) + '%';
 		}
 		requestAnimationFrame(analyze);
 	}
+</script>
+<script>
+	// 大きめのボタン：押したら膨らみを戻す（カーソルが離れたら、また膨らめるようにする）
+	(() => {
+		const SEL = '.tabs button, .kind-btn, .style-card, .theme-card';
+		document.addEventListener('click', (e) => { const b = e.target.closest(SEL); if (b) b.classList.add('popped'); });
+		document.addEventListener('pointerout', (e) => { const b = e.target.closest(SEL); if (b && !b.contains(e.relatedTarget)) b.classList.remove('popped'); });
+	})();
+</script>
+<script>
+	// 自作の色選び（12-08 6:35 OLTO）：色の丸を押すと、下に色選びを出す。いちばん下の「OK」で閉じる。
+	// 外を押しても今の色のまま閉じる。Esc で開く前の色に戻して閉じる。
+	// 選んだ色は元の <input type="color"> に入れて input イベントを送るので、今までの処理がそのまま動く
+	(() => {
+		let pop = null, inp = null, orig = '', h = 0, sv = [0, 0], raf = 0;
+		const hsv2hex = (h, s, v) => { const f = (n) => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return '#' + [f(5), f(3), f(1)].map((x) => x.toString(16).padStart(2, '0')).join(''); };
+		const hex2hsv = (hex) => { const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); let hh = 0; if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(hh * 60 + 360) % 360, mx ? d / mx : 0, mx]; };
+		const send = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (inp) inp.dispatchEvent(new Event('input', { bubbles: true })); }); };
+		function paint(fromHex) {
+			const hex = hsv2hex(h, sv[0], sv[1]);
+			pop.querySelector('.cpk-sv').style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h},100%,50%))`;
+			const k = pop.querySelector('.cpk-sv i'); k.style.left = sv[0] * 100 + '%'; k.style.top = (1 - sv[1]) * 100 + '%'; k.style.background = hex;
+			const q = pop.querySelector('.cpk-hue i'); q.style.left = (h / 360) * 100 + '%'; q.style.background = `hsl(${h},100%,50%)`;
+			pop.querySelector('.cpk-sw').style.background = hex;
+			if (!fromHex) pop.querySelector('.cpk-hex').value = hex.toUpperCase();
+			if (inp.value !== hex) { inp.value = hex; send(); }
+		}
+		function drag(el, fn) {
+			el.addEventListener('pointerdown', (e) => {
+				e.preventDefault(); el.setPointerCapture(e.pointerId);
+				const mv = (ev) => { const r = el.getBoundingClientRect(); fn(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height))); paint(); };
+				mv(e); el.onpointermove = mv; el.onpointerup = el.onpointercancel = () => (el.onpointermove = null);
+			});
+		}
+		function close(revert) {
+			if (!pop) return;
+			if (revert && inp.value !== orig) { inp.value = orig; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+			inp.dispatchEvent(new Event('change', { bubbles: true }));
+			pop.remove(); pop = null; const i = inp; inp = null; i.focus({ preventScroll: true });
+		}
+		function open(el) {
+			close(false);
+			inp = el; orig = el.value;
+			[h, sv[0], sv[1]] = hex2hsv(el.value || '#000000');
+			pop = document.createElement('div');
+			pop.className = 'cpk'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '色を選ぶ');
+			pop.innerHTML = '<div class="cpk-sv"><i></i></div><div class="cpk-hue"><i></i></div><div class="cpk-foot"><span class="cpk-sw"></span><input class="cpk-hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="色のコード"><button type="button" class="btn primary">OK</button></div>';
+			document.body.appendChild(pop);
+			drag(pop.querySelector('.cpk-sv'), (x, y) => { sv = [x, 1 - y]; });
+			drag(pop.querySelector('.cpk-hue'), (x) => { h = Math.min(359.9, x * 360); });
+			const hx = pop.querySelector('.cpk-hex');
+			hx.oninput = () => { let v = hx.value.trim().replace(/^#?/, '#'); if (/^#[0-9a-f]{3}$/i.test(v)) v = '#' + [...v.slice(1)].map((c) => c + c).join(''); if (/^#[0-9a-f]{6}$/i.test(v)) { [h, sv[0], sv[1]] = hex2hsv(v.toLowerCase()); paint(true); } };
+			hx.onkeydown = (e) => { if (e.key === 'Enter') close(false); };
+			hx.onblur = () => (hx.value = inp ? inp.value.toUpperCase() : hx.value);
+			const ok = pop.querySelector('.btn');
+			ok.onclick = () => close(false);
+			paint();
+			// 色の丸の下に出す（下に入らなければ上に）。画面の端からはみ出さないようにする
+			const r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+			let x = Math.min(Math.max(8, r.left), innerWidth - pw - 8), y = r.bottom + 6;
+			if (y + ph > innerHeight - 8) y = Math.max(8, r.top - ph - 6);
+			pop.style.left = x + 'px'; pop.style.top = y + 'px';
+			ok.focus({ preventScroll: true });
+		}
+		document.addEventListener('click', (e) => {
+			const el = e.target.closest && e.target.closest('input[type=color]');
+			if (!el) return;
+			e.preventDefault();
+			if (el.disabled) return;
+			if (inp === el) close(false); else open(el);
+		}, true);
+		document.addEventListener('pointerdown', (e) => { if (pop && !pop.contains(e.target) && e.target !== inp && !(e.target.closest && e.target.closest('label') && e.target.closest('label').contains(inp))) close(false); }, true);
+		document.addEventListener('keydown', (e) => { if (pop && e.key === 'Escape') { e.stopPropagation(); close(true); } }, true);
+		addEventListener('resize', () => close(false));
+		document.addEventListener('scroll', (e) => { if (pop && !pop.contains(e.target)) close(false); }, true);
+	})();
 </script>
 </body>
 </html>

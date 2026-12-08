@@ -32,6 +32,7 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "browser-panel.hpp"
 #include "plugin-support.h"
@@ -216,14 +217,32 @@ private:
 		cef->executeJavaScript("window.AVHost&&AVHost.receive(" + json.toStdString() + ");");
 	}
 
+	/* ソースの一覧を作るときに使う：一覧そのものと、今あるシーン */
+	struct CollectCtx {
+		QJsonArray list;
+		struct obs_frontend_source_list scenes = {};
+	};
+
 	static bool collect(void *param, obs_source_t *s)
 	{
-		auto *list = static_cast<QJsonArray *>(param);
+		auto *ctx = static_cast<CollectCtx *>(param);
 		if (is_our_source(s)) {
+			const char *name = obs_source_get_name(s);
 			QJsonObject o;
 			o["id"] = QString::fromUtf8(obs_source_get_uuid(s));
-			o["name"] = QString::fromUtf8(obs_source_get_name(s));
-			list->append(o);
+			o["name"] = QString::fromUtf8(name);
+			/* このビジュアライザーが入っているシーンの名前（一覧の「どのシーンにも入っていません」の表示用。2.0） */
+			QJsonArray sc;
+			for (size_t i = 0; i < ctx->scenes.sources.num && sc.size() < 50; i++) {
+				obs_source_t *scene_src = ctx->scenes.sources.array[i];
+				obs_scene_t *scene = obs_scene_from_source(scene_src);
+				if (scene && name && obs_scene_find_source_recursive(scene, name))
+					sc.append(QString::fromUtf8(obs_source_get_name(scene_src)));
+			}
+			o["scenes"] = sc;
+			/* 設定（一覧の小さな絵と「音声ソースが未設定です」の表示用。中身は schema の項目だけ） */
+			o["settings"] = settings_json(s);
+			ctx->list.append(o);
 		}
 		return true;
 	}
@@ -280,8 +299,11 @@ private:
 	/* ソースの一覧・音声ソースの一覧・編集中のソースの設定を送る */
 	void sendSources(bool withSettings)
 	{
-		QJsonArray list;
-		obs_enum_sources(collect, &list);
+		CollectCtx ctx;
+		obs_frontend_get_scenes(&ctx.scenes);
+		obs_enum_sources(collect, &ctx);
+		obs_frontend_source_list_free(&ctx.scenes);
+		const QJsonArray list = ctx.list;
 
 		bool found = false;
 		for (const auto &v : list)
@@ -381,6 +403,7 @@ private:
 				obs_data_t *old = obs_source_get_settings(src);
 				obs_data_t *fresh = obs_data_create();
 				obs_data_set_string(fresh, "audio_source", obs_data_get_string(old, "audio_source"));
+				av_mark_settings_current(fresh); /* 2.0 の設定として扱う（前の版からの引き継ぎをもう一度しない） */
 				obs_source_reset_settings(src, fresh);
 				obs_data_release(fresh);
 				obs_data_release(old);
@@ -415,6 +438,7 @@ private:
 			return;
 		obs_data_t *d = obs_data_create();
 		int n = 0;
+		std::vector<const char *> clear; /* 空に戻す色（optional の色だけ） */
 
 		for (size_t i = 0; i < av_schema_count(); i++) {
 			const struct av_key *k = av_schema_at(i);
@@ -461,6 +485,9 @@ private:
 				if (x.isString() && av_parse_hex_color(x.toString().toUtf8().constData(), &c)) {
 					obs_data_set_int(d, k->key, c);
 					n++;
+				} else if (k->optional && x.isString() && x.toString().isEmpty()) {
+					/* 決まっていない色（空）に戻す。例：ネオンの縁の光の色を「本体の色に戻す」（2.0） */
+					clear.push_back(k->key);
 				}
 				break;
 			}
@@ -485,7 +512,13 @@ private:
 			}
 		}
 
-		if (n)
+		if (!clear.empty()) {
+			obs_data_t *cur = obs_source_get_settings(src);
+			for (const char *key : clear)
+				obs_data_unset_user_value(cur, key);
+			obs_data_release(cur);
+		}
+		if (n || !clear.empty())
 			obs_source_update(src, d);
 		obs_data_release(d);
 		obs_source_release(src);

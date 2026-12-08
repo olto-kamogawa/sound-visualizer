@@ -420,6 +420,11 @@ static char *build_settings_json(obs_data_t *s)
 			obs_data_set_bool(o, k->key, obs_data_get_bool(s, k->key));
 			break;
 		case AV_COLOR:
+			/* まだ決まっていない色（例：ネオンの縁の光の色＝本体と同じ色）は空で渡す。黒にしない（2.0） */
+			if (k->optional && !obs_data_has_user_value(s, k->key)) {
+				obs_data_set_string(o, k->key, "");
+				break;
+			}
 			av_color_hex(obs_data_get_int(s, k->key), hex);
 			obs_data_set_string(o, k->key, hex);
 			break;
@@ -494,6 +499,67 @@ static void viz_defaults(obs_data_t *s)
 			break;
 		}
 	}
+}
+
+/* ---------- 前の版（1.x）で作った設定の引き継ぎ（2.0） ----------
+ * OBSは「初期値のまま」の項目を保存しない。2.0 で初期値を変えた項目は、前の版で作ったビジュアライザーを
+ * 読み込むと見た目が勝手に変わってしまうので、前の版の値を書き込んでおく（前と同じ見た目のまま）。
+ * どの版の設定かは SETTINGS_VER_KEY で見分ける（設定画面には出さない、プラグインだけの印）。
+ *  ・新しく作ったビジュアライザー：保存するとき（viz_save）に印を付ける
+ *  ・保存してあったビジュアライザー：読み込むとき（viz_load）に印がなければ前の版の設定として引き継ぐ */
+#define SETTINGS_VER_KEY "sv_settings_ver"
+#define SETTINGS_VER 2
+
+void av_mark_settings_current(obs_data_t *s)
+{
+	obs_data_set_int(s, SETTINGS_VER_KEY, SETTINGS_VER);
+}
+
+static void migrate_from_v1(obs_data_t *s)
+{
+	/* 上下対称（mirror：オン・オフ）→ 出し方（bdir：上側・上下対称・下側） */
+	if (obs_data_has_user_value(s, "mirror")) {
+		if (!obs_data_has_user_value(s, "bdir"))
+			obs_data_set_string(s, "bdir", obs_data_get_bool(s, "mirror") ? "mirror" : "up");
+		obs_data_erase(s, "mirror");
+	}
+	/* 2.0 で初期値を変えた項目は、1.x の初期値のままにする */
+	if (!obs_data_has_user_value(s, "drop"))
+		obs_data_set_double(s, "drop", 0.7); /* サビの派手さ（2.0 の初期値はオフ） */
+	if (!obs_data_has_user_value(s, "calm"))
+		obs_data_set_bool(s, "calm", false); /* 光の点滅：1.x はオン（2.0 の初期値はオフ） */
+	else if (obs_data_get_bool(s, "calm") && !obs_data_has_user_value(s, "kbounce"))
+		obs_data_set_double(s, "kbounce", 0.0); /* 1.x の「点滅をおさえる」は弾む動きも止めていた（2.0 は光る演出だけ止める）→ 弾む強さ 0 */
+	if (!obs_data_has_user_value(s, "kflash"))
+		obs_data_set_double(s, "kflash", 1.0); /* キックで光る：1.x は標準の強さで光っていた（2.0 の初期値はオフ） */
+	if (!obs_data_has_user_value(s, "wreact"))
+		obs_data_set_string(s, "wreact", "drops"); /* ウェーブのリズムへの反応（2.0 の初期値は波動） */
+	/* オービットの「バー」「ライン」のピークは 2.0 で新しく描くようになった（1.x はスイッチがあっても出なかった）→ 出さない */
+	if (strcmp(obs_data_get_string(s, "theme"), "orbit") == 0) {
+		const char *os = obs_data_get_string(s, "oshape");
+		if (strcmp(os, "bars") == 0 || strcmp(os, "line") == 0)
+			obs_data_set_bool(s, "peaks", false);
+	}
+	/* 描画品質の「高品質」はなくなった → 標準 */
+	if (strcmp(obs_data_get_string(s, "quality"), "high") == 0)
+		obs_data_set_string(s, "quality", "mid");
+}
+
+static void viz_load(void *data, obs_data_t *settings)
+{
+	if (obs_data_get_int(settings, SETTINGS_VER_KEY) >= SETTINGS_VER)
+		return;
+	migrate_from_v1(settings);
+	av_mark_settings_current(settings);
+	blog(LOG_INFO, "[sound-visualizer] 前の版の設定を引き継ぎました（%s）", obs_source_get_name(((struct viz *)data)->self));
+	viz_update(data, settings);
+}
+
+static void viz_save(void *data, obs_data_t *settings)
+{
+	UNUSED_PARAMETER(data);
+	if (!obs_data_has_user_value(settings, SETTINGS_VER_KEY))
+		av_mark_settings_current(settings);
 }
 
 static void list_add_unique(obs_property_t *list, const char *name)
@@ -640,6 +706,8 @@ static struct obs_source_info viz_source_info = {
 	.create = viz_create,
 	.destroy = viz_destroy,
 	.update = viz_update,
+	.load = viz_load,
+	.save = viz_save,
 	.get_defaults = viz_defaults,
 	.get_properties = viz_properties,
 	.get_width = viz_width,
