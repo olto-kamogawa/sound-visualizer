@@ -60,16 +60,6 @@ This is an unofficial plugin for OBS Studio.
 
 不具合・ご質問は、[BOOTHの商品ページ](https://olto-kamogawa.booth.pm/items/9239565)の「ショップに問い合わせる」からご連絡ください。
 
-## ソースからビルドする
-
-[OBS Plugin Template](https://github.com/obsproject/obs-plugintemplate) をもとにしています。Visual Studio と CMake を用意して、次を実行します。
-
-```
-cmake --preset windows-x64
-cmake --build --preset windows-x64
-cmake --install build_x64 --config RelWithDebInfo --prefix "C:\ProgramData\obs-studio\plugins"
-```
-
 ## Code signing policy（コード署名について）
 
 Windows 用の `sound-visualizer.dll` は、[SignPath.io](https://about.signpath.io/) が提供し、[SignPath Foundation](https://signpath.org/) が証明書を発行する無料のコード署名で署名する準備を進めています。2.0.0 は署名なしで配布しています。
